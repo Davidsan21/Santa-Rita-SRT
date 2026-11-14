@@ -9,15 +9,68 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css?v=7" />
+  <link rel="stylesheet" href="css/styles.css?v=8" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="js/params-data.js?v=7" defer></script>
-  <script src="js/kml-routes-data.js?v=7" defer></script>
-  <script src="js/fleet-sim.js?v=7" defer></script>
-  <script src="js/map-view.js?v=7" defer></script>
-  <script src="js/app.js?v=7" defer></script>
+  <script src="js/params-data.js?v=8" defer></script>
+  <script src="js/kml-routes-data.js?v=8" defer></script>
+  <script src="js/fleet-sim.js?v=8" defer></script>
+  <script src="js/map-view.js?v=8" defer></script>
+  <script src="js/app.js?v=8" defer></script>
 </head>
 <body>
+  <!-- TELA DE LOGIN / AUTENTICAÇÃO (NEON POSTGRESQL) -->
+  <div id="login-overlay" class="login-overlay">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="login-badge-logo">SRT</div>
+        <h2>Santa Rita Turismo</h2>
+        <p class="login-subtitle">SRT OpsMap · Centro de Controle Operacional</p>
+      </div>
+
+      <form id="login-form" class="login-form" autocomplete="on">
+        <div id="login-alert" class="login-alert hidden"></div>
+
+        <div class="login-field">
+          <label for="login-username">Usuário</label>
+          <div class="login-input-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <input type="text" id="login-username" name="username" placeholder="Digite seu usuário" required autocomplete="username" />
+          </div>
+        </div>
+
+        <div class="login-field">
+          <label for="login-password">Senha</label>
+          <div class="login-input-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input type="password" id="login-password" name="password" placeholder="Digite sua senha" required autocomplete="current-password" />
+            <button type="button" id="btn-toggle-pwd" class="login-pwd-toggle" title="Mostrar/Ocultar senha">
+              <svg id="pwd-icon-eye" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="login-options">
+          <label class="login-remember-lbl">
+            <input type="checkbox" id="login-remember" checked />
+            <span>Lembrar login neste dispositivo</span>
+          </label>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="login-submit-btn">
+          <span>Entrar no Sistema</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </form>
+
+      <div class="login-footer">
+        <div class="login-secure-tag">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#10b981" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Autenticado via Neon PostgreSQL Cloud</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="app-shell" id="app-shell">
     <aside class="sidebar">
       <div class="brand">
@@ -65,8 +118,11 @@
 
       <div class="sidebar-footer">
         <div>Modo: <strong>FRETADO_MODE = 1</strong></div>
-        <div>Base PDF: <strong>11/11/2026 18:20</strong></div>
-        <button id="btn-theme" class="btn btn-outline btn-sm">Alternar Tema</button>
+        <div>Usuário: <strong id="logged-user-name">santarita</strong></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <button id="btn-theme" class="btn btn-outline btn-xs" style="flex:1;">Tema</button>
+          <button id="btn-logout" class="btn btn-outline btn-xs" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);" title="Sair do Sistema">Sair</button>
+        </div>
       </div>
     </aside>
 
