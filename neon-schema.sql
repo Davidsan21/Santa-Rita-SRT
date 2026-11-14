@@ -38,3 +38,4 @@ CREATE TABLE IF NOT EXISTS system_config (
     config_value TEXT NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+

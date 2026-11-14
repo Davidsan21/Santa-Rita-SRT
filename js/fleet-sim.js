@@ -64,6 +64,9 @@ window.SRT_SIM = (function () {
     return null;
   }
 
+  let customRoutes = null;
+  let customStops = null;
+
   try {
     const savedRoutes = localStorage.getItem('srt_custom_kml_routes_v1');
     if (savedRoutes) customRoutes = JSON.parse(savedRoutes);
