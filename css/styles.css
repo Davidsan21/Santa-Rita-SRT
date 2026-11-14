@@ -412,8 +412,7 @@ input, select, textarea {
 
 .map-controls input,
 .map-controls select,
-.param-search-bar input,
-.map-floating-bar select {
+.param-search-bar input {
   width: 100%;
   padding: 8px 11px;
   border: 1px solid var(--border);
@@ -502,43 +501,243 @@ input, select, textarea {
   color: #fff;
 }
 
-/* Barra de Controle de Replay */
+/* Barra de Controle de Replay Histórico (Moderna, Dark Glassmorphism, Responsiva) */
 .replay-bar {
   position: absolute;
-  bottom: 16px;
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
-  width: 90%;
-  max-width: 680px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+  width: calc(100% - 28px);
+  max-width: 860px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
   padding: 12px 16px;
   z-index: 1002;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  color: #f8fafc;
+  transition: all 0.25s ease;
 }
 
 .replay-bar.hidden {
   display: none !important;
 }
 
+.replay-bar.minimized {
+  padding: 8px 14px;
+  max-width: 520px;
+}
+
+.replay-bar.minimized .replay-filter-section,
+.replay-bar.minimized .replay-slider-wrap,
+.replay-bar.minimized .replay-speed-label,
+.replay-bar.minimized .replay-speed-btn,
+.replay-bar.minimized #replay-btn-reset,
+.replay-bar.minimized #replay-btn-prev,
+.replay-bar.minimized #replay-btn-next,
+.replay-bar.minimized #replay-btn-toggle-filters,
+.replay-bar.minimized .replay-select-box {
+  display: none !important;
+}
+
+.replay-bar.minimized .replay-actions {
+  margin-top: 4px;
+}
+
 .replay-bar-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
+.replay-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pill-replay-badge {
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 10px rgba(2, 132, 199, 0.5);
+}
+
+.replay-veh-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.replay-period-pill {
+  font-size: 11px;
+  background: rgba(2, 132, 199, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.replay-time-text {
+  font-size: 12px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.replay-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-select-box {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  max-width: 170px;
+}
+
+.replay-select-box option {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.replay-exit-btn {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  transition: all 0.15s;
+}
+
+.replay-exit-btn:hover {
+  background: rgba(239, 68, 68, 0.4);
+  color: #ffffff;
+}
+
+/* Seção de Filtros de Período (Data Início/Fim e Hora Início/Fim) */
+.replay-filter-section {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px 10px;
+  transition: all 0.2s ease;
+}
+
+.replay-filter-section.collapsed {
+  display: none;
+}
+
+.replay-inputs-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.replay-field-block {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.replay-field-label {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.replay-ctrl-input {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  color: #f8fafc;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.replay-ctrl-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.replay-presets-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.replay-presets-row button {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  padding: 3px 7px;
+  font-size: 10.5px;
+  border-radius: 5px;
+}
+
+.replay-presets-row button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.replay-apply-btn {
+  background: #0284c7 !important;
+  border-color: #0284c7 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.replay-apply-btn:hover {
+  background: #0369a1 !important;
+}
+
+/* Slider e Timeline */
 .replay-slider-wrap {
   width: 100%;
+}
+
+.replay-timeline-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.replay-pct {
+  color: #38bdf8;
+  font-weight: 700;
 }
 
 .replay-slider-wrap input[type="range"] {
   width: 100%;
   cursor: pointer;
   accent-color: #0284c7;
+  height: 6px;
+  border-radius: 3px;
 }
 
 .replay-actions {
@@ -549,10 +748,50 @@ input, select, textarea {
   gap: 8px;
 }
 
+.replay-playback-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.replay-play-btn {
+  min-width: 65px;
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #fff;
+  font-weight: 700;
+}
+
+.replay-play-btn:hover {
+  background: #0369a1;
+}
+
+.replay-speed-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-left: 4px;
+}
+
+.replay-speed-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  border-radius: 4px;
+}
+
 .replay-speed-btn.active {
   background: #0284c7;
-  color: #fff;
-  border-color: #0284c7;
+  color: #ffffff;
+  border-color: #38bdf8;
+  font-weight: 700;
+}
+
+.replay-telemetry-text {
+  font-size: 11.5px;
+  color: #94a3b8;
 }
 
 
@@ -690,28 +929,141 @@ input, select, textarea {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(0.85);
 }
 
+/* Barra Flutuante de Ferramentas (Dock Moderno, Compacto e Translúcido) */
 .map-floating-bar {
   position: absolute;
-  top: 14px;
+  top: 12px;
   right: 14px;
   z-index: 600;
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  padding: 7px 9px;
+  gap: 5px;
+  flex-wrap: nowrap;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  padding: 5px 7px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
-.map-floating-bar select {
-  width: auto;
-  padding: 6px 10px;
+.floating-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  font-size: 11.5px;
   font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.floating-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.floating-btn:active {
+  transform: translateY(0);
+}
+
+.floating-btn-accent {
+  background: #0284c7 !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 10px rgba(2, 132, 199, 0.45);
+}
+
+.floating-btn-accent:hover {
+  background: #0369a1 !important;
+}
+
+.floating-select-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 4px 7px;
+  color: #f1f5f9;
+}
+
+.floating-select-box select {
+  background: transparent !important;
+  border: none !important;
+  color: #f1f5f9 !important;
+  font-size: 11.5px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.floating-select-box select option {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+/* Dropdown de Mais Opções */
+.floating-dropdown-container {
+  position: relative;
+}
+
+.floating-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 200px;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 1005;
+}
+
+.floating-dropdown-menu.hidden {
+  display: none !important;
+}
+
+.floating-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.floating-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Botão Flutuante Mobile para Lista de Frota */
+.mobile-fleet-pill {
+  display: none;
 }
 
 .traffic-legend {
@@ -1302,20 +1654,251 @@ tbody tr:hover {
 .toast-success { border-left-color: #10b981; }
 .toast.fade-out { opacity: 0; }
 
+/* ==========================================================================
+   RESPONSIVIDADE COMPLETA PARA CELULAR & TABLET (RASTREIO MÓVEL 100%)
+   ========================================================================== */
 @media (max-width: 980px) {
-  .app-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
   .sidebar {
     flex-direction: row;
     align-items: center;
-    padding: 8px 12px;
+    padding: 6px 10px;
     overflow-x: auto;
-    gap: 10px;
+    gap: 8px;
+    z-index: 1010;
   }
-  .brand { padding: 0; border-bottom: 0; margin-bottom: 0; }
-  .brand-sub, .sidebar-footer > div { display: none; }
-  .nav-list { flex-direction: row; flex: 1; overflow-x: auto; }
-  .nav-btn { white-space: nowrap; padding: 7px 10px; }
-  .sidebar-footer { padding-top: 0; border-top: 0; }
-  #view-mapa.active { grid-template-columns: 1fr; grid-template-rows: 230px 1fr; }
-  .two-col { grid-template-columns: 1fr; }
+
+  .brand {
+    padding: 0;
+    border-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  .brand-logo {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .brand-sub,
+  .sidebar-footer > div,
+  .sidebar-toggle-btn {
+    display: none !important;
+  }
+
+  .nav-list {
+    flex-direction: row;
+    flex: 1;
+    overflow-x: auto;
+    gap: 4px;
+  }
+
+  .nav-btn {
+    white-space: nowrap;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+
+  .sidebar-footer {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .topbar {
+    padding: 6px 10px;
+    gap: 8px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    font-size: 11px;
+  }
+
+  .topbar-left {
+    white-space: nowrap;
+  }
+
+  .topbar-right {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  /* O mapa no celular passa a ocupar 100% da tela, sem ser esmagado pela barra */
+  #view-mapa.active {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .map-stage {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .map-main-pane {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #srt-map-canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Gaveta Deslizante (Bottom Sheet) de Veículos no Celular */
+  .map-sidebar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 68vh;
+    z-index: 1001;
+    background: var(--surface);
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+    box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.45);
+    border-top: 1px solid var(--border);
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .map-sidebar.collapsed-mobile {
+    transform: translateY(100%);
+    pointer-events: none;
+  }
+
+  /* Botão Flutuante para Abrir Lista de Veículos no Celular */
+  .mobile-fleet-pill {
+    display: flex;
+    position: absolute;
+    bottom: 18px;
+    left: 14px;
+    z-index: 601;
+    background: #0284c7;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 24px;
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    cursor: pointer;
+    align-items: center;
+    gap: 6px;
+    transition: transform 0.15s ease;
+  }
+
+  .mobile-fleet-pill:active {
+    transform: scale(0.96);
+  }
+
+  /* Barra Flutuante Compacta no Celular */
+  .map-floating-bar {
+    top: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    overflow-x: auto;
+    padding: 4px 6px;
+    gap: 4px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  }
+
+  .floating-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  /* Replay Bar adaptada para smartphone */
+  .replay-bar {
+    bottom: 8px;
+    width: calc(100% - 16px);
+    max-width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    max-height: 82vh;
+    overflow-y: auto;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  }
+
+  .replay-inputs-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .replay-field-block {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .replay-presets-row {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .replay-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .replay-playback-controls {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .replay-telemetry-text {
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Em telas muito estreitas de celular, preserva os ícones e oculta os textos da barra flutuante */
+  .floating-btn-text {
+    display: none;
+  }
+
+  .floating-btn {
+    padding: 6px;
+    border-radius: 7px;
+  }
+
+  .floating-select-box {
+    padding: 3px 5px;
+    max-width: 115px;
+  }
+
+  .floating-select-box select {
+    font-size: 10.5px;
+  }
+
+  .replay-title-wrap {
+    gap: 4px;
+  }
+
+  .replay-veh-name {
+    font-size: 12px;
+  }
+
+  .replay-period-pill {
+    display: none;
+  }
 }

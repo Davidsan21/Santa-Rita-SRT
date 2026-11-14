@@ -19,6 +19,7 @@ window.SRT_MAP = (function () {
   let currentFilter = 'all';
   let selectedClients = new Set();
   let searchQuery = '';
+  let replayModeActive = false;
 
   function getMapCenter() {
     return {
@@ -303,6 +304,10 @@ window.SRT_MAP = (function () {
   }
 
   function updateVehicles(onSelectVehicle) {
+    if (replayModeActive) {
+      // Durante o modo Replay, a frota de tempo real é isolada para visualização limpa da rota
+      return;
+    }
     const vehicles = window.SRT_SIM.getVehicles();
     if (usingFallback) {
       const container = document.getElementById('srt-map-canvas');
@@ -534,7 +539,32 @@ window.SRT_MAP = (function () {
     }
   }
 
+  function setReplayMode(active) {
+    replayModeActive = Boolean(active);
+    if (!map || usingFallback) return;
+    if (replayModeActive) {
+      // Oculta marcadores de tempo real para isolar o replay e não poluir o mapa
+      Object.keys(markers).forEach((id) => {
+        if (markers[id] && map.hasLayer(markers[id])) {
+          map.removeLayer(markers[id]);
+        }
+      });
+      if (trailPolyline && map.hasLayer(trailPolyline)) {
+        map.removeLayer(trailPolyline);
+        trailPolyline = null;
+      }
+    } else {
+      // Restaura todos os marcadores ao vivo
+      Object.keys(markers).forEach((id) => {
+        if (markers[id] && !map.hasLayer(markers[id])) {
+          markers[id].addTo(map);
+        }
+      });
+    }
+  }
+
   function clearReplayTrack() {
+    setReplayMode(false);
     if (replayFullTrackPolyline && map) {
       map.removeLayer(replayFullTrackPolyline);
       replayFullTrackPolyline = null;
@@ -568,6 +598,7 @@ window.SRT_MAP = (function () {
     toggleStops,
     toggleGeofences,
     refreshOverlays,
+    setReplayMode,
     showReplayTrack,
     clearReplayTrack,
     setTomTomKey,

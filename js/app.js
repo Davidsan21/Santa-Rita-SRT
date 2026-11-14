@@ -113,6 +113,11 @@
     selectedVehicleId = v ? v.id : null;
     renderMapSidebar();
     renderVehicleDrawer(v);
+    // Em telas mobile, recolhe a gaveta de veículos automaticamente para exibir o mapa em tela cheia
+    if (window.innerWidth <= 980) {
+      const sidebar = $('.map-sidebar');
+      if (sidebar) sidebar.classList.add('collapsed-mobile');
+    }
   }
 
   function renderClientChips() {
@@ -661,10 +666,40 @@
 
     const viewMapa = $('#view-mapa');
     const toggleListBtn = $('#btn-toggle-maplist');
-    toggleListBtn.addEventListener('click', () => {
-      const collapsed = viewMapa.classList.toggle('list-collapsed');
-      toggleListBtn.textContent = collapsed ? 'Maximizar Lista' : 'Minimizar Lista';
+    const mapSidebar = $('.map-sidebar');
+    const btnMobileVehicles = $('#btn-mobile-vehicles');
+    const btnMapMore = $('#btn-map-more');
+    const mapMoreMenu = $('#map-more-menu');
+
+    // Em dispositivos móveis, a barra lateral de veículos começa fechada para liberar o mapa
+    if (window.innerWidth <= 980 && mapSidebar) {
+      mapSidebar.classList.add('collapsed-mobile');
+    }
+
+    toggleListBtn?.addEventListener('click', () => {
+      if (window.innerWidth <= 980) {
+        if (mapSidebar) mapSidebar.classList.toggle('collapsed-mobile');
+      } else {
+        const collapsed = viewMapa.classList.toggle('list-collapsed');
+        const txt = toggleListBtn.querySelector('.floating-btn-text');
+        if (txt) txt.textContent = collapsed ? 'Lista +' : 'Lista';
+      }
       window.SRT_MAP.invalidate();
+    });
+
+    btnMobileVehicles?.addEventListener('click', () => {
+      if (mapSidebar) mapSidebar.classList.toggle('collapsed-mobile');
+    });
+
+    btnMapMore?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      mapMoreMenu?.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (mapMoreMenu && !mapMoreMenu.contains(e.target) && e.target !== btnMapMore) {
+        mapMoreMenu.classList.add('hidden');
+      }
     });
 
     // Navegação
@@ -708,7 +743,7 @@
     $('#chk-stops')?.addEventListener('change', (e) => window.SRT_MAP.toggleStops(e.target.checked));
     $('#chk-fences').addEventListener('change', (e) => window.SRT_MAP.toggleGeofences(e.target.checked));
 
-    // ==================== MODO REPLAY HISTÓRICO ====================
+    // ==================== MODO REPLAY HISTÓRICO COM DATA & HORA FLEXÍVEL ====================
     const btnReplayMode = $('#btn-replay-mode');
     const replayBar = $('#replay-control-bar');
     const replaySelectVeh = $('#replay-select-vehicle');
@@ -722,12 +757,23 @@
     const replayTimeLabel = $('#replay-time-label');
     const replayTelemetryBadge = $('#replay-telemetry-badge');
     const replayPeriodBadge = $('#replay-period-badge');
-    const replayStartTimeEl = $('#replay-start-time');
-    const replayEndTimeEl = $('#replay-end-time');
+    const replayStartTimeEl = $('#replay-start-time-lbl');
+    const replayEndTimeEl = $('#replay-end-time-lbl');
     const replayProgressPctEl = $('#replay-progress-pct');
-    const replayInputDate = $('#replay-input-date');
+
+    // Controles de Data e Hora Inicial/Final
+    const replayStartDate = $('#replay-start-date');
+    const replayStartTime = $('#replay-start-time');
+    const replayEndDate = $('#replay-end-date');
+    const replayEndTime = $('#replay-end-time');
     const replayBtnToday = $('#replay-btn-today');
     const replayBtnYesterday = $('#replay-btn-yesterday');
+    const replayBtnMorning = $('#replay-btn-morning');
+    const replayBtnAfternoon = $('#replay-btn-afternoon');
+    const replayBtnApply = $('#replay-btn-apply');
+    const replayBtnMinimize = $('#replay-btn-minimize');
+    const replayBtnToggleFilters = $('#replay-btn-toggle-filters');
+    const replayFilterSection = $('#replay-filter-section');
     const replaySpeedBtns = $$('.replay-speed-btn');
 
     let replayTimer = null;
@@ -737,48 +783,91 @@
     let currentReplayIndex = 0;
     let currentReplayVeh = null;
     let currentReplayRoute = null;
-    let currentReplayDate = new Date().toISOString().slice(0, 10);
 
-    if (replayInputDate) {
-      replayInputDate.value = currentReplayDate;
-    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const yesterdayDate = new Date(Date.now() - 86400000);
+    const yesterdayIso = yesterdayDate.toISOString().slice(0, 10);
+
+    // Inicializa campos com data de hoje e horário operacional
+    if (replayStartDate) replayStartDate.value = todayIso;
+    if (replayEndDate) replayEndDate.value = todayIso;
+    if (replayStartTime) replayStartTime.value = '05:00';
+    if (replayEndTime) replayEndTime.value = '23:59';
 
     function populateReplayVehicles() {
       const allVeh = window.SRT_SIM.getVehicles();
       replaySelectVeh.innerHTML = allVeh
         .map(
           (v) =>
-            `<option value="${escHtml(v.id)}">Carro ${escHtml(v.prefix)} (${escHtml(v.cliente || 'Sem viagem')})</option>`
+            `<option value="${escHtml(v.id)}">Carro ${escHtml(v.prefix || v.carro)} (${escHtml(v.cliente || 'Sem viagem')})</option>`
         )
         .join('');
     }
 
-    function initVehicleReplay(v, selectedDate) {
+    function initVehicleReplay(v, customParams) {
       if (!v) return;
       if (replayPlaying) {
         clearInterval(replayTimer);
         replayPlaying = false;
         replayBtnPlay.textContent = 'Play';
       }
-      // Limpa visualização anterior e garante novo início limpo para o carro selecionado
-      window.SRT_MAP.clearReplayTrack();
 
       currentReplayVeh = v;
       currentReplayRoute = null;
-      if (selectedDate) currentReplayDate = selectedDate;
-      if (replayInputDate) replayInputDate.value = currentReplayDate;
 
-      const dateLabel = currentReplayDate === window.SRT_SIM.getTodayIso()
-        ? 'Hoje'
-        : currentReplayDate === window.SRT_SIM.getYesterdayIso()
-          ? 'Ontem'
-          : currentReplayDate;
+      // ISOLA O VEÍCULO NO MAPA: esconde todos os 25 veículos restantes em tempo real
+      window.SRT_MAP.setReplayMode(true, v.id);
 
-      replayVehTitle.textContent = `Carro ${v.prefix} · ${v.cliente || 'Operação SRT'} (${dateLabel})`;
+      const sDate = customParams?.startDate || replayStartDate?.value || todayIso;
+      const eDate = customParams?.endDate || replayEndDate?.value || sDate;
+      const sTime = customParams?.startTime || replayStartTime?.value || '05:00';
+      const eTime = customParams?.endTime || replayEndTime?.value || '23:59';
 
-      // 1. Verificar se temos histórico registrado salvo na memória para este veículo nesta data
-      const recordedHistory = window.SRT_SIM.getVehicleHistoryByDate(v.prefix || v.carro, currentReplayDate);
+      if (replayStartDate) replayStartDate.value = sDate;
+      if (replayEndDate) replayEndDate.value = eDate;
+      if (replayStartTime) replayStartTime.value = sTime;
+      if (replayEndTime) replayEndTime.value = eTime;
 
+      const dateLabel = sDate === todayIso ? 'Hoje' : sDate === yesterdayIso ? 'Ontem' : sDate;
+      replayVehTitle.textContent = `Carro ${v.prefix || v.carro} · ${v.cliente || 'Operação SRT'} (${dateLabel})`;
+      if (replayPeriodBadge) replayPeriodBadge.textContent = `${sTime} → ${eTime} (Buscando...)`;
+
+      // 1. Consulta ao Neon Postgres com filtro de Data Início/Fim e Hora Início/Fim
+      const carroParam = encodeURIComponent(v.prefix || v.carro);
+      const queryUrl = `/api/telemetry?carro=${carroParam}&startDate=${encodeURIComponent(sDate)}&endDate=${encodeURIComponent(eDate)}&startTime=${encodeURIComponent(sTime)}&endTime=${encodeURIComponent(eTime)}`;
+
+      fetch(queryUrl)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.ok && Array.isArray(data.points) && data.points.length > 1) {
+            currentReplayTrack = data.points.map((pt) => ({
+              lat: Number(pt.lat),
+              lng: Number(pt.lng),
+              speed: Number(pt.speed || 0),
+              time: pt.time || '00:00:00'
+            }));
+            const count = currentReplayTrack.length;
+            const cloudStart = currentReplayTrack[0]?.time || sTime;
+            const cloudEnd = currentReplayTrack[count - 1]?.time || eTime;
+            if (replayPeriodBadge) replayPeriodBadge.textContent = `${cloudStart} → ${cloudEnd} (${count} pts Neon)`;
+            if (replayStartTimeEl) replayStartTimeEl.textContent = `Início: ${cloudStart}`;
+            if (replayEndTimeEl) replayEndTimeEl.textContent = `Fim: ${cloudEnd}`;
+            replayRange.max = count - 1;
+            currentReplayIndex = count - 1;
+            updateReplayFrame(currentReplayIndex, true);
+            showToast(`Replay Carro ${v.prefix || v.carro}: ${count} pontos carregados`, 'success');
+          } else {
+            // Se o período filtrado não tiver pontos na nuvem, usa a rota operacional do carro ou histórico local
+            fallbackToOperationalRoute(v, sTime, eTime);
+          }
+        })
+        .catch(() => {
+          fallbackToOperationalRoute(v, sTime, eTime);
+        });
+    }
+
+    function fallbackToOperationalRoute(v, sTime, eTime) {
+      const recordedHistory = window.SRT_SIM.getVehicleHistoryByDate(v.prefix || v.carro, replayStartDate?.value || todayIso);
       let track = [];
       if (recordedHistory && recordedHistory.length > 2) {
         track = recordedHistory.map((pt, i) => ({
@@ -788,7 +877,6 @@
           time: pt.time || `0${7 + Math.floor(i / 10)}:00:00`
         }));
       } else {
-        // Encontrar a rota oficial cadastrada da linha dele
         let matchingRoute = null;
         if (v.linha) {
           const linName = v.linha.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -797,7 +885,6 @@
             return rName.includes(linName) || linName.includes(rName);
           });
         }
-
         if (!matchingRoute && (v.prefix === '773' || v.carro === '773')) {
           matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota f'));
         } else if (!matchingRoute && (v.prefix === '777' || v.carro === '777')) {
@@ -836,13 +923,6 @@
               time: `${hh}:${mm}:${ss}`
             };
           });
-        } else if (Array.isArray(v.history) && v.history.length > 2) {
-          track = v.history.map((pt, i) => ({
-            lat: pt[0],
-            lng: pt[1],
-            speed: Math.max(15, v.speed + Math.round(Math.sin(i) * 12)),
-            time: `07:${String(20 + i).padStart(2, '0')}:00`
-          }));
         } else {
           const defaultRoute = window.SRT_SIM.ROUTES[0];
           const basePts = defaultRoute ? defaultRoute.waypoints : [[v.lat, v.lng], [-23.487783, -46.501020]];
@@ -857,40 +937,13 @@
 
       currentReplayTrack = track;
       replayRange.max = track.length - 1;
-
-      // Atualizar indicadores de Horário Inicial e Final
-      const startTime = track[0]?.time || '05:00:00';
-      const endTime = track[track.length - 1]?.time || '06:45:00';
-      if (replayPeriodBadge) replayPeriodBadge.textContent = `${startTime} → ${endTime}`;
+      const startTime = track[0]?.time || sTime;
+      const endTime = track[track.length - 1]?.time || eTime;
+      if (replayPeriodBadge) replayPeriodBadge.textContent = `${startTime} → ${endTime} (Rota Operacional)`;
       if (replayStartTimeEl) replayStartTimeEl.textContent = `Início: ${startTime}`;
       if (replayEndTimeEl) replayEndTimeEl.textContent = `Fim: ${endTime}`;
-      
-      // JÁ DEIXA A ROTA 100% PRONTA E O BALÃO COM O CARRO ESCOLHIDO!
       currentReplayIndex = track.length - 1;
       updateReplayFrame(currentReplayIndex, true);
-
-      // Consulta complementar na nuvem ao Neon Postgres (se conectado na Vercel)
-      fetch(`/api/telemetry?carro=${encodeURIComponent(v.prefix || v.carro)}&date=${encodeURIComponent(currentReplayDate)}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data && data.ok && Array.isArray(data.points) && data.points.length > 2) {
-            currentReplayTrack = data.points.map((pt) => ({
-              lat: Number(pt.lat),
-              lng: Number(pt.lng),
-              speed: Number(pt.speed || 0),
-              time: pt.time || '00:00:00'
-            }));
-            replayRange.max = currentReplayTrack.length - 1;
-            const cloudStart = currentReplayTrack[0]?.time || '05:00:00';
-            const cloudEnd = currentReplayTrack[currentReplayTrack.length - 1]?.time || '06:45:00';
-            if (replayPeriodBadge) replayPeriodBadge.textContent = `${cloudStart} → ${cloudEnd} (Neon Cloud)`;
-            if (replayStartTimeEl) replayStartTimeEl.textContent = `Início: ${cloudStart}`;
-            if (replayEndTimeEl) replayEndTimeEl.textContent = `Fim: ${cloudEnd}`;
-            currentReplayIndex = currentReplayTrack.length - 1;
-            updateReplayFrame(currentReplayIndex, true);
-          }
-        })
-        .catch(() => {});
     }
 
     function updateReplayFrame(idx, isInitial) {
@@ -901,7 +954,7 @@
       const pt = currentReplayTrack[currentReplayIndex];
       const traversed = currentReplayTrack.slice(0, currentReplayIndex + 1).map((p) => [p.lat, p.lng]);
 
-      // Calcular KM percorrido até aqui
+      // Cálculo de KM acumulado
       let kmPercorrido = 0;
       for (let i = 0; i < traversed.length - 1; i++) {
         const dLat = ((traversed[i + 1][0] - traversed[i][0]) * Math.PI) / 180;
@@ -915,7 +968,6 @@
         kmPercorrido += 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       }
 
-      const totalKm = currentReplayRoute?.kmTotal || kmPercorrido;
       const pct = Math.round((currentReplayIndex / Math.max(1, currentReplayTrack.length - 1)) * 100);
 
       replayTimeLabel.textContent = `Atual: ${pt.time}`;
@@ -925,7 +977,7 @@
       window.SRT_MAP.showReplayTrack(
         currentReplayTrack.map((p) => [p.lat, p.lng]),
         [pt.lat, pt.lng],
-        `Carro ${currentReplayVeh.prefix} (${pt.speed} km/h)`,
+        `Carro ${currentReplayVeh.prefix || currentReplayVeh.carro} (${pt.speed} km/h)`,
         isInitial === true
       );
     }
@@ -941,7 +993,7 @@
         }
         replayPlaying = true;
         replayBtnPlay.textContent = 'Pausar';
-        const interval = Math.max(60, Math.round(350 / replaySpeed));
+        const interval = Math.max(50, Math.round(350 / replaySpeed));
         replayTimer = setInterval(() => {
           if (currentReplayIndex >= currentReplayTrack.length - 1) {
             clearInterval(replayTimer);
@@ -965,32 +1017,57 @@
         replaySelectVeh.value = curVeh.id;
         initVehicleReplay(curVeh);
       }
-      showToast('Modo Replay Ativado. Use a barra para avançar ou pausar.', 'info');
+      showToast('Modo Replay Ativado. Veículo isolado no mapa.', 'info');
     });
 
     replaySelectVeh?.addEventListener('change', (e) => {
       const v = window.SRT_SIM.getVehicles().find((item) => item.id === e.target.value);
-      if (v) initVehicleReplay(v, currentReplayDate);
+      if (v) initVehicleReplay(v);
     });
 
-    replayInputDate?.addEventListener('change', (e) => {
-      currentReplayDate = e.target.value;
-      if (currentReplayVeh) initVehicleReplay(currentReplayVeh, currentReplayDate);
-      showToast(`Carregando histórico de ${currentReplayDate}`, 'info');
+    // Filtros de Data e Hora
+    replayBtnApply?.addEventListener('click', () => {
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh);
     });
 
     replayBtnToday?.addEventListener('click', () => {
-      currentReplayDate = window.SRT_SIM.getTodayIso();
-      if (replayInputDate) replayInputDate.value = currentReplayDate;
-      if (currentReplayVeh) initVehicleReplay(currentReplayVeh, currentReplayDate);
-      showToast('Replay de Hoje selecionado', 'info');
+      if (replayStartDate) replayStartDate.value = todayIso;
+      if (replayEndDate) replayEndDate.value = todayIso;
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh);
+      showToast('Filtro: Hoje', 'info');
     });
 
     replayBtnYesterday?.addEventListener('click', () => {
-      currentReplayDate = window.SRT_SIM.getYesterdayIso();
-      if (replayInputDate) replayInputDate.value = currentReplayDate;
-      if (currentReplayVeh) initVehicleReplay(currentReplayVeh, currentReplayDate);
-      showToast('Replay de Ontem selecionado', 'info');
+      if (replayStartDate) replayStartDate.value = yesterdayIso;
+      if (replayEndDate) replayEndDate.value = yesterdayIso;
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh);
+      showToast('Filtro: Ontem', 'info');
+    });
+
+    replayBtnMorning?.addEventListener('click', () => {
+      if (replayStartTime) replayStartTime.value = '05:00';
+      if (replayEndTime) replayEndTime.value = '12:00';
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh);
+      showToast('Filtro: Manhã (05:00 → 12:00)', 'info');
+    });
+
+    replayBtnAfternoon?.addEventListener('click', () => {
+      if (replayStartTime) replayStartTime.value = '12:00';
+      if (replayEndTime) replayEndTime.value = '19:00';
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh);
+      showToast('Filtro: Tarde (12:00 → 19:00)', 'info');
+    });
+
+    // Minimizar / Expandir Replay
+    replayBtnMinimize?.addEventListener('click', () => {
+      const isMin = replayBar.classList.toggle('minimized');
+      replayBtnMinimize.textContent = isMin ? '▢' : '_';
+      replayBtnMinimize.title = isMin ? 'Expandir Replay' : 'Minimizar Replay';
+    });
+
+    // Alternar painel de filtros
+    replayBtnToggleFilters?.addEventListener('click', () => {
+      replayFilterSection?.classList.toggle('collapsed');
     });
 
     replayRange?.addEventListener('input', (e) => {
@@ -1020,7 +1097,7 @@
     replayBtnExit?.addEventListener('click', () => {
       if (replayPlaying) toggleReplayPlay();
       replayBar.classList.add('hidden');
-      window.SRT_MAP.clearReplayTrack();
+      window.SRT_MAP.clearReplayTrack(); // Restaura marcadores ao vivo
       window.SRT_MAP.updateVehicles(onSelectVehicle);
       showToast('Modo Replay encerrado. Voltando ao Tempo Real.', 'info');
     });

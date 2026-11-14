@@ -1,6 +1,9 @@
 /**
  * Vercel Serverless Function — Telemetria e Histórico GPS no Neon (PostgreSQL)
- * Suporta consulta de histórico para Replay e gravação de pontos.
+ * Suporta consulta flexível de histórico para Replay por:
+ *  - carro (obrigatório)
+ *  - startDate, endDate (ou date)
+ *  - startTime, endTime (ou padrão 00:00:00 a 23:59:59)
  */
 const DEFAULT_NEON_URL =
   'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
@@ -16,8 +19,15 @@ function getSql() {
   return neonClient;
 }
 
+function normalizeTime(t, defaultVal) {
+  if (!t || typeof t !== 'string') return defaultVal;
+  const clean = t.trim();
+  if (/^\d{1,2}:\d{2}$/.test(clean)) return `${clean}:00`;
+  if (/^\d{1,2}:\d{2}:\d{2}$/.test(clean)) return clean;
+  return defaultVal;
+}
+
 module.exports = async function handler(req, res) {
-  // CORS para permitir acesso de qualquer navegador
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -36,11 +46,20 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const { carro, date } = req.query;
+    const { carro, date, startDate, endDate, startTime, endTime } = req.query;
     if (!carro) {
       return res.status(400).json({ ok: false, error: 'Parâmetro carro obrigatório' });
     }
-    const targetDate = date || new Date().toISOString().slice(0, 10);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const startD = (startDate || date || today).trim();
+    const endD = (endDate || date || startD || today).trim();
+    const startT = normalizeTime(startTime, '00:00:00');
+    const endT = normalizeTime(endTime, '23:59:59');
+
+    const startTs = `${startD} ${startT} America/Sao_Paulo`;
+    const endTs = `${endD} ${endT} America/Sao_Paulo`;
+
     try {
       const rows = await sql`
         SELECT 
@@ -49,16 +68,24 @@ module.exports = async function handler(req, res) {
           speed, 
           ignicao, 
           odometro, 
-          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI:SS') as time
+          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI:SS') as time,
+          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD HH24:MI:SS') as datetime,
+          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') as date_formatted
         FROM telemetry_history
-        WHERE carro = ${String(carro)} AND date_iso = ${targetDate}
+        WHERE carro = ${String(carro)}
+          AND recorded_at >= ${startTs}::timestamptz
+          AND recorded_at <= ${endTs}::timestamptz
         ORDER BY recorded_at ASC
-        LIMIT 2000
+        LIMIT 4000
       `;
+
       return res.status(200).json({
         ok: true,
         carro,
-        date: targetDate,
+        startDate: startD,
+        endDate: endD,
+        startTime: startT,
+        endTime: endT,
         count: rows.length,
         points: rows
       });
@@ -102,4 +129,3 @@ module.exports = async function handler(req, res) {
 
   return res.status(405).json({ ok: false, error: 'Método não permitido' });
 };
-
