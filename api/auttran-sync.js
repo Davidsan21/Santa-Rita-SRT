@@ -16,7 +16,8 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const sid = String(body.sid || process.env.AUTTRAN_SID || '').trim();
+  const DEFAULT_AUTTRAN_SID = '081f3dba8d5fd9fe958ab6010c57aaac';
+  const sid = String(body.sid || process.env.AUTTRAN_SID || DEFAULT_AUTTRAN_SID).trim();
   const username = String(body.username || process.env.AUTTRAN_USERNAME || 'David.santos').trim();
   const userid = String(body.userid || process.env.AUTTRAN_USERID || '8').trim();
   const city = String(body.city || process.env.AUTTRAN_CITY || 'SANTARITATURISMO').trim();
