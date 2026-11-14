@@ -1657,78 +1657,179 @@ tbody tr:hover {
 /* ==========================================================================
    RESPONSIVIDADE COMPLETA PARA CELULAR & TABLET (RASTREIO MÓVEL 100%)
    ========================================================================== */
+/* ==========================================================================
+   RESPONSIVIDADE COMPLETA PARA CELULAR & TABLET (RASTREIO MÓVEL 100%)
+   ========================================================================== */
+.topbar-mobile-logout {
+  display: none;
+}
+
+.map-sidebar-mobile-header {
+  display: none;
+}
+
 @media (max-width: 980px) {
+  /* Layout App Shell Mobile: Barra de Navegação Inferior Nativa */
   .app-shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
+    position: relative;
   }
 
+  .main-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    margin-bottom: 56px; /* Espaço para a barra de abas inferior */
+  }
+
+  .view-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Barra de Navegação Inferior Estilo App Nativo */
   .sidebar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
+    z-index: 1020;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.45);
+    display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 6px 10px;
-    overflow-x: auto;
-    gap: 8px;
-    z-index: 1010;
+    justify-content: space-around;
+    padding: 0 4px;
+    gap: 0;
   }
 
-  .brand {
-    padding: 0;
-    border-bottom: 0;
-    margin-bottom: 0;
-  }
-
-  .brand-logo {
-    width: 32px;
-    height: 32px;
-    font-size: 12px;
-  }
-
+  .brand,
+  .brand-logo,
   .brand-sub,
-  .sidebar-footer > div,
+  .sidebar-footer,
   .sidebar-toggle-btn {
     display: none !important;
   }
 
   .nav-list {
+    display: flex;
     flex-direction: row;
-    flex: 1;
-    overflow-x: auto;
-    gap: 4px;
+    justify-content: space-around;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
   }
 
   .nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 6px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    font-size: 10px;
+    color: #94a3b8;
     white-space: nowrap;
-    padding: 6px 9px;
-    font-size: 12px;
+    gap: 2px;
+    flex: 1;
+    max-width: 72px;
+    transition: all 0.15s ease;
   }
 
-  .sidebar-footer {
-    padding-top: 0;
-    border-top: 0;
+  .nav-btn .nav-btn-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
   }
 
+  .nav-btn .nav-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .nav-btn.active {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    font-weight: 700;
+  }
+
+  .nav-badge {
+    display: none;
+  }
+
+  /* Topbar Compacta de Linha Única no Celular */
   .topbar {
-    padding: 6px 10px;
-    gap: 8px;
-    overflow-x: auto;
-    flex-wrap: nowrap;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    z-index: 1000;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+
+  .operadora-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 0.3px;
+  }
+
+  #hdr-server,
+  #hdr-speed-limit,
+  #hdr-delay,
+  #hdr-fiscal {
+    display: none !important;
+  }
+
+  #hdr-fleet-badge {
     font-size: 11px;
+    padding: 2px 7px;
   }
 
-  .topbar-left {
-    white-space: nowrap;
+  #hdr-live-badge {
+    font-size: 11px;
+    padding: 2px 7px;
   }
 
-  .topbar-right {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+  .topbar-mobile-logout {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    cursor: pointer;
   }
 
-  /* O mapa no celular passa a ocupar 100% da tela, sem ser esmagado pela barra */
+  /* O mapa no celular ocupa 100% da tela */
   #view-mapa.active {
     display: block;
     position: relative;
@@ -1762,14 +1863,14 @@ tbody tr:hover {
     bottom: 0;
     left: 0;
     right: 0;
-    max-height: 68vh;
-    z-index: 1001;
+    max-height: calc(100% - 15px);
+    z-index: 1008;
     background: var(--surface);
-    border-top-left-radius: 18px;
-    border-top-right-radius: 18px;
-    box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.45);
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.7);
     border-top: 1px solid var(--border);
-    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1780,24 +1881,68 @@ tbody tr:hover {
     pointer-events: none;
   }
 
+  .map-sidebar-mobile-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 14px 8px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-drawer-drag-pill {
+    width: 42px;
+    height: 5px;
+    border-radius: 3px;
+    background: #64748b;
+    margin-bottom: 8px;
+    opacity: 0.6;
+  }
+
+  .mobile-drawer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .mobile-drawer-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .mobile-drawer-close-btn {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+
   /* Botão Flutuante para Abrir Lista de Veículos no Celular */
   .mobile-fleet-pill {
     display: flex;
     position: absolute;
-    bottom: 18px;
-    left: 14px;
-    z-index: 601;
+    bottom: 14px;
+    left: 12px;
+    z-index: 605;
     background: #0284c7;
     color: #ffffff;
     font-weight: 700;
     font-size: 12px;
-    padding: 7px 14px;
+    padding: 8px 15px;
     border-radius: 24px;
-    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 6px 20px rgba(2, 132, 199, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.35);
     cursor: pointer;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     transition: transform 0.15s ease;
   }
 
@@ -1805,32 +1950,44 @@ tbody tr:hover {
     transform: scale(0.96);
   }
 
-  /* Barra Flutuante Compacta no Celular */
+  /* Barra Flutuante Superior Compacta no Celular */
   .map-floating-bar {
     top: 8px;
     right: 8px;
     max-width: calc(100% - 16px);
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding: 4px 6px;
     gap: 4px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    border-radius: 10px;
+  }
+
+  .map-floating-bar::-webkit-scrollbar {
+    display: none;
   }
 
   .floating-btn {
-    padding: 4px 7px;
+    padding: 5px 8px;
     font-size: 11px;
+    border-radius: 7px;
   }
 
   /* Replay Bar adaptada para smartphone */
   .replay-bar {
-    bottom: 8px;
+    position: absolute;
+    bottom: 12px;
+    left: 8px;
+    right: 8px;
     width: calc(100% - 16px);
     max-width: 100%;
     padding: 10px 12px;
-    border-radius: 12px;
-    max-height: 82vh;
+    border-radius: 14px;
+    max-height: 80vh;
     overflow-y: auto;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75);
+    z-index: 1010;
   }
 
   .replay-inputs-row {
@@ -1865,13 +2022,36 @@ tbody tr:hover {
     font-size: 11px;
   }
 
+  /* Drawer de Detalhes do Veículo no Celular (Modal Inferior) */
+  .vehicle-drawer {
+    position: absolute !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    max-width: 100% !important;
+    max-height: 74vh !important;
+    overflow-y: auto !important;
+    border-radius: 20px 20px 0 0 !important;
+    z-index: 1015 !important;
+    background: rgba(15, 23, 42, 0.97) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.75) !important;
+    padding: 16px !important;
+  }
+
+  .drawer-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
   .two-col {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 600px) {
-  /* Em telas muito estreitas de celular, preserva os ícones e oculta os textos da barra flutuante */
   .floating-btn-text {
     display: none;
   }
@@ -1900,6 +2080,22 @@ tbody tr:hover {
 
   .replay-period-pill {
     display: none;
+  }
+
+  /* Card de login perfeitamente dimensionado para celular */
+  .login-card {
+    padding: 24px 18px;
+    border-radius: 16px;
+  }
+
+  .login-input-wrap input {
+    font-size: 16px !important; /* Previne auto-zoom indesejado no iOS Safari */
+    padding: 13px 0;
+  }
+
+  .login-submit-btn {
+    padding: 14px;
+    font-size: 15px;
   }
 }
 

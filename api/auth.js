@@ -100,3 +100,4 @@ module.exports = async function handler(req, res) {
 
   return res.status(401).json({ ok: false, error: 'Usuário ou senha incorretos' });
 };
+

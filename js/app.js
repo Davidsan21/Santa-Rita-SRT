@@ -751,7 +751,7 @@
       }
     });
 
-    btnLogout?.addEventListener('click', () => {
+    const performLogout = () => {
       try {
         localStorage.removeItem('srt_auth_session');
         sessionStorage.removeItem('srt_auth_session');
@@ -759,7 +759,10 @@
       if (loginOverlay) loginOverlay.classList.remove('hidden');
       if (loginPassword) loginPassword.value = '';
       showToast('Sessão encerrada com sucesso.', 'info');
-    });
+    };
+
+    btnLogout?.addEventListener('click', performLogout);
+    $('#btn-topbar-logout')?.addEventListener('click', performLogout);
 
     // Verificação imediata de autenticação ao carregar
     checkAuthSession();
@@ -803,6 +806,10 @@
 
     btnMobileVehicles?.addEventListener('click', () => {
       if (mapSidebar) mapSidebar.classList.toggle('collapsed-mobile');
+    });
+
+    $('#btn-close-mobile-sidebar')?.addEventListener('click', () => {
+      if (mapSidebar) mapSidebar.classList.add('collapsed-mobile');
     });
 
     btnMapMore?.addEventListener('click', (e) => {
