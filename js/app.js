@@ -314,7 +314,7 @@
           : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
       }
       <form id="send-msg-form" class="msg-form">
-        <input id="send-msg-input" type="text" placeholder="Enviar comando/mensagem ao aparelho (Trigger #${escHtml(window.SRT_DATA.get('GPRSSERVER_TRIGGER_ID_MENSAGENS'))})..." required />
+        <input id="send-msg-input" type="text" placeholder="Comando/mensagem (Canal CCO Auttran)..." required />
         <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
       </form>
     `;
@@ -325,13 +325,13 @@
       renderMapSidebar();
     });
 
-    $('#send-msg-form').addEventListener('submit', (e) => {
+    $('#send-msg-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = $('#send-msg-input');
       const text = input.value.trim();
       if (!text) return;
       window.SRT_SIM.sendCommandToVehicle(v.id, text);
-      showToast(`Mensagem enviada para Carro ${v.prefix} via Trigger #${window.SRT_DATA.get('GPRSSERVER_TRIGGER_ID_MENSAGENS')}`, 'success');
+      showToast(`Aviso: O disparo de comandos diretos ao terminal físico requer o canal CCO Auttran ativo. O sistema está operando em modo telemetria em tempo real.`, 'warn');
       input.value = '';
     });
 
@@ -774,6 +774,66 @@
     $('#author-modal-close')?.addEventListener('click', closeAuthorModal);
     authorModal?.addEventListener('click', (e) => {
       if (e.target === authorModal) closeAuthorModal();
+    });
+
+    // ==================== INSTALAÇÃO PWA (APP NO CELULAR) ====================
+    let deferredPrompt = null;
+    const btnInstallApp = $('#btn-install-app');
+    const installModal = $('#install-modal');
+    const btnCloseInstallModal = $('#btn-close-install-modal');
+    const btnDismissInstallModal = $('#btn-dismiss-install-modal');
+    const btnTriggerPwaInstall = $('#btn-trigger-pwa-install');
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (btnInstallApp) btnInstallApp.style.display = 'inline-flex';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      showToast('SRT Mapa instalado com sucesso no seu aparelho!', 'success');
+    });
+
+    function openInstallModal() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then((choice) => {
+          if (choice.outcome === 'accepted') {
+            showToast('Instalando SRT Mapa no dispositivo...', 'success');
+          }
+          deferredPrompt = null;
+        });
+      } else {
+        if (installModal) installModal.classList.remove('hidden');
+      }
+    }
+
+    btnInstallApp?.addEventListener('click', openInstallModal);
+    btnTriggerPwaInstall?.addEventListener('click', () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt = null;
+        if (installModal) installModal.classList.add('hidden');
+      } else {
+        showToast('No Chrome, toque nos 3 pontinhos (⋮) > "Instalar aplicativo". No Safari, use o botão Compartilhar.', 'info');
+      }
+    });
+
+    btnCloseInstallModal?.addEventListener('click', () => {
+      if (installModal) installModal.classList.add('hidden');
+    });
+    btnDismissInstallModal?.addEventListener('click', () => {
+      if (installModal) installModal.classList.add('hidden');
+    });
+    installModal?.addEventListener('click', (e) => {
+      if (e.target === installModal) installModal.classList.add('hidden');
     });
 
     // Verificação imediata de autenticação ao carregar

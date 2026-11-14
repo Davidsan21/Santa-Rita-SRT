@@ -5,17 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
   <title>SRT OpsMap — Sistema Operacional Santa Rita Turismo</title>
+  
+  <!-- PWA & Mobile Web App Manifest -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0284c7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SRT Mapa" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css?v=10" />
+  <link rel="stylesheet" href="css/styles.css?v=12" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="js/params-data.js?v=10" defer></script>
-  <script src="js/kml-routes-data.js?v=10" defer></script>
-  <script src="js/fleet-sim.js?v=10" defer></script>
-  <script src="js/map-view.js?v=10" defer></script>
-  <script src="js/app.js?v=10" defer></script>
+  <script src="js/params-data.js?v=12" defer></script>
+  <script src="js/kml-routes-data.js?v=12" defer></script>
+  <script src="js/fleet-sim.js?v=12" defer></script>
+  <script src="js/map-view.js?v=12" defer></script>
+  <script src="js/app.js?v=12" defer></script>
 </head>
 <body>
   <!-- TELA DE LOGIN / AUTENTICAÇÃO (NEON POSTGRESQL) -->
@@ -167,6 +178,10 @@
           <span id="hdr-speed-limit" class="pill pill-info">Máx 92 km/h</span>
           <span id="hdr-delay" class="pill pill-muted">Buffer Mapa 30s</span>
           <span id="hdr-fiscal" class="pill pill-muted">Dia Fiscal 00:00:00</span>
+          <button id="btn-install-app" class="btn-topbar-install" title="Instalar aplicativo no celular (PWA)">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <span>Instalar App</span>
+          </button>
           <button id="btn-topbar-logout" class="topbar-mobile-logout" title="Sair do sistema">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
             <span>Sair</span>
@@ -579,6 +594,51 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- MODAL DE INSTALAÇÃO DO APP NO CELULAR (PWA) -->
+  <div id="install-modal" class="install-modal hidden">
+    <div class="install-modal-card">
+      <div class="install-modal-header">
+        <div class="install-modal-icon">📲</div>
+        <div style="flex: 1;">
+          <h3 style="margin:0; font-size: 16px; color: #fff;">Instalar SRT Mapa no Celular</h3>
+          <p class="install-modal-sub" style="margin:2px 0 0; font-size: 12px; color: #94a3b8;">Aplicativo operacional nativo Santa Rita Turismo</p>
+        </div>
+        <button id="btn-close-install-modal" class="modal-close-btn" style="background:none; border:none; color:#cbd5e1; font-size:20px; cursor:pointer;">&times;</button>
+      </div>
+      <div class="install-modal-body">
+        <div id="install-android-section" class="install-guide-block">
+          <div class="install-guide-title">
+            <span class="platform-badge" style="background: rgba(34,197,94,0.18); color: #4ade80; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px;">Android</span> (Chrome / Samsung Internet)
+          </div>
+          <p style="margin: 8px 0; font-size: 12.5px; color: #e2e8f0; line-height: 1.45;">
+            Clique no botão abaixo para adicionar o app direto na tela inicial sem barra de navegador:
+          </p>
+          <button id="btn-trigger-pwa-install" class="btn btn-primary btn-block" style="width: 100%; margin-top: 6px; padding: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Instalar Aplicativo Agora</span>
+          </button>
+          <p style="margin-top: 8px; font-size: 11px; color: #94a3b8; line-height: 1.4;">
+            Ou toque nos <strong>três pontinhos do Chrome (⋮)</strong> no topo e escolha <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.
+          </p>
+        </div>
+
+        <div id="install-ios-section" class="install-guide-block" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px;">
+          <div class="install-guide-title">
+            <span class="platform-badge" style="background: rgba(56,189,248,0.18); color: #38bdf8; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px;">iPhone (iOS)</span> Safari
+          </div>
+          <ol style="margin: 8px 0 0 18px; padding: 0; font-size: 12px; color: #cbd5e1; line-height: 1.55;">
+            <li>Toque no botão <strong>Compartilhar</strong> do Safari (quadrado com seta apontando para cima);</li>
+            <li>Role a lista para baixo e toque em <strong>"Adicionar à Tela de Início"</strong> (+);</li>
+            <li>Toque em <strong>"Adicionar"</strong> no canto superior direito.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="install-modal-footer" style="margin-top: 14px;">
+        <button id="btn-dismiss-install-modal" class="btn btn-outline" style="width: 100%;">Fechar</button>
+      </div>
     </div>
   </div>
 

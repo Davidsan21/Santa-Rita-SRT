@@ -400,6 +400,80 @@ html, body {
   color: #fff;
 }
 
+/* Botão Instalar App na Topbar */
+.btn-topbar-install {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
+  transition: all 0.15s ease;
+}
+
+.btn-topbar-install:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.55);
+}
+
+/* Modal de Instalação PWA */
+.install-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 16px;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.install-modal.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.install-modal-card {
+  background: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  width: 100%;
+  max-width: 440px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.install-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.install-modal-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
 /* Modal Informativo do Autor */
 .author-modal {
   position: fixed;
@@ -1854,7 +1928,7 @@ tbody tr:hover {
 }
 
 @media (max-width: 980px) {
-  /* Layout App Shell Mobile: Barra de Navegação Inferior Nativa */
+  /* Layout App Shell Mobile: 100% focado no MAPA com Veículos e Rotas */
   .app-shell {
     display: flex;
     flex-direction: column;
@@ -1862,6 +1936,7 @@ tbody tr:hover {
     max-height: 100dvh;
     overflow: hidden;
     position: relative;
+    width: 100vw;
   }
 
   .main-col {
@@ -1869,34 +1944,22 @@ tbody tr:hover {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    margin-bottom: 56px; /* Espaço para a barra de abas inferior */
+    margin-bottom: 0 !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    width: 100vw !important;
   }
 
   .view-container {
     flex: 1;
     position: relative;
     overflow: hidden;
+    height: calc(100dvh - 44px) !important;
   }
 
-  /* Barra de Navegação Inferior Estilo App Nativo */
+  /* No celular, esconde completamente as outras abas gerenciais */
   .sidebar {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 56px;
-    z-index: 1020;
-    background: rgba(15, 23, 42, 0.96);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.45);
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-around;
-    padding: 0 4px;
-    gap: 0;
+    display: none !important;
   }
 
   .brand,
