@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/live", "destination": "/api/auttran-sync" },
+    { "source": "/api/telemetry", "destination": "/api/telemetry" }
+  ]
+}

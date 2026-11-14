@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>SRT OpsMap — Sistema Operacional Santa Rita Turismo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script src="js/params-data.js?v=2" defer></script>
+  <script src="js/kml-routes-data.js?v=2" defer></script>
+  <script src="js/fleet-sim.js?v=2" defer></script>
+  <script src="js/map-view.js?v=2" defer></script>
+  <script src="js/app.js?v=2" defer></script>
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">SRT</div>
+        <div class="brand-text">
+          <div class="brand-title">SRT OpsMap</div>
+          <div class="brand-sub">Auttran / Cittati CCO</div>
+        </div>
+        <button id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Diminuir / Maximizar painel">&#171;</button>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-tab="mapa">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></svg>
+            <span>Mapa AVL em Tempo Real</span>
+          </span>
+        </button>
+        <button class="nav-btn" data-tab="frota">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M3 11h18M7 20v-4M17 20v-4"/></svg>
+            <span>Frota, Metas &amp; CDF</span>
+          </span>
+        </button>
+        <button class="nav-btn" data-tab="infra">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
+            <span>Servidor GPRS &amp; Daemons</span>
+          </span>
+        </button>
+        <button class="nav-btn" data-tab="parametros">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3M12 18v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M3 12h3M18 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/><circle cx="12" cy="12" r="4"/></svg>
+            <span>Parâmetros (106)</span>
+          </span>
+          <span id="nav-mod-count" class="nav-badge">0</span>
+        </button>
+        <button class="nav-btn" data-tab="seguranca">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+            <span>Acesso &amp; Chaves Maps</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div>Modo: <strong>FRETADO_MODE = 1</strong></div>
+        <div>Base PDF: <strong>11/11/2026 18:20</strong></div>
+        <button id="btn-theme" class="btn btn-outline btn-sm">Alternar Tema</button>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span id="hdr-operadora" class="operadora-title">SANTARITATURISMO</span>
+          <span id="hdr-server" class="pill pill-muted mono">santaritaturismo.auttr · 52.87.114.116</span>
+        </div>
+        <div class="topbar-right">
+          <span id="hdr-live-badge" class="pill pill-muted">Snapshot 18:23</span>
+          <span id="hdr-fleet-badge" class="pill pill-ok">26/34 (+3 tol.)</span>
+          <span id="hdr-speed-limit" class="pill pill-info">Máx 92 km/h</span>
+          <span id="hdr-delay" class="pill pill-muted">Buffer Mapa 30s</span>
+          <span id="hdr-fiscal" class="pill pill-muted">Dia Fiscal 00:00:00</span>
+        </div>
+      </header>
+
+      <main class="view-container">
+        <!-- VIEW 1: MAPA -->
+        <section id="view-mapa" class="view-section active">
+          <div class="map-sidebar">
+            <div class="map-controls">
+              <input id="map-search" type="search" placeholder="Buscar carro, idveic, IMEI, cliente (HSV, MUN)..." />
+              <select id="map-filter">
+                <option value="all">Todos os veículos (26)</option>
+                <option value="line">Em viagem (todas as linhas)</option>
+                <option value="hsv">Cliente HSV (Jundiaí)</option>
+                <option value="mun">Cliente MUN / TERM</option>
+                <option value="minebea">Cliente MIN (Minebea)</option>
+                <option value="oi">Cliente OI (Owens-Illinois)</option>
+                <option value="ign_on">Ignição Ligada</option>
+                <option value="alerts">Com alertas (Offline / GPS / Delay)</option>
+                <option value="garage">Na Garagem SRT</option>
+              </select>
+              <div id="map-client-chips" class="client-chips" title="Selecione 1 ou mais empresas/linhas para visualizar juntas"></div>
+              <div class="map-toggles">
+                <label><input id="chk-routes" type="checkbox" checked /> Linhas</label>
+                <label><input id="chk-stops" type="checkbox" checked /> Pontos / Paradas</label>
+                <label><input id="chk-fences" type="checkbox" checked /> Cercas</label>
+                <span id="map-count-label" class="muted">26 veículos</span>
+              </div>
+              <div class="route-legend" id="route-legend">
+                <span class="route-legend-item" style="color:#0284c7;"><span class="route-dot" style="background:#0284c7;"></span>HSV (28 rotas)</span>
+                <span class="route-legend-item" style="color:#f59e0b;"><span class="route-dot" style="background:#f59e0b;"></span>OI (9 rotas)</span>
+                <span class="route-legend-item" style="color:#ec4899;"><span class="route-dot" style="background:#ec4899;"></span>MINEBEA (9 rotas)</span>
+                <span class="route-legend-item" style="color:#10b981;"><span class="route-dot" style="background:#10b981;"></span>MUNDIAL (14 rotas)</span>
+                <span class="route-legend-item" style="color:#8b5cf6;"><span class="route-dot" style="background:#8b5cf6;"></span>TERMACO (17 rotas)</span>
+              </div>
+            </div>
+            <div id="map-vehicle-list" class="map-vehicle-list"></div>
+          </div>
+
+          <div class="map-stage" id="map-stage">
+            <div class="map-main-pane">
+              <div id="srt-map-canvas"></div>
+              <div class="map-floating-bar">
+                <button id="btn-toggle-maplist" class="btn btn-outline btn-sm" title="Minimizar / Maximizar lista de veículos">Minimizar Lista</button>
+                <select id="map-style-select" title="Estilo do Mapa">
+                  <option value="traffic_here">Trânsito (HERE)</option>
+                  <option value="traffic_here_night">Trânsito Noite (HERE)</option>
+                  <option value="voyager">Mapa Moderno</option>
+                  <option value="osm">OpenStreetMap</option>
+                  <option value="dark">Escuro CCO</option>
+                  <option value="satellite">Satélite</option>
+                </select>
+                <button id="btn-upload-kml" class="btn btn-outline btn-sm" title="Subir arquivo KML de rotas e KMs">Subir KML / Rotas</button>
+                <button id="btn-replay-mode" class="btn btn-primary btn-sm" style="background:#0284c7;border-color:#0284c7;">Replay Histórico</button>
+                <button id="btn-auttran-connect" class="btn btn-outline btn-sm">Conectar Auttran Ao Vivo</button>
+                <button id="btn-fit-all" class="btn btn-outline btn-sm">Ver Todos (26)</button>
+                <button id="btn-recenter" class="btn btn-outline btn-sm">Garagem SRT</button>
+              </div>
+
+              <!-- Barra Inferior de Controle de Replay -->
+              <div id="replay-control-bar" class="replay-bar hidden">
+                <div class="replay-bar-top">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="pill pill-ok live-pulse" style="background:#0284c7;">MODO REPLAY</span>
+                    <strong id="replay-veh-title" style="font-size:13px;">Selecione um veículo</strong>
+                    <span id="replay-period-badge" class="pill pill-info mono" style="font-size:11.5px;">05:00:00 → 06:45:00</span>
+                    <span id="replay-time-label" class="mono" style="font-size:12px;color:var(--text-muted);font-weight:700;">Atual: 00:00:00</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:4px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:2px 6px;">
+                      <span class="muted" style="font-size:11px;">Data:</span>
+                      <input type="date" id="replay-input-date" class="btn btn-outline btn-xs" style="padding:2px 4px;font-size:11px;border:none;background:transparent;color:var(--text);" />
+                      <button id="replay-btn-today" class="btn btn-outline btn-xs" style="padding:1px 5px;font-size:10px;">Hoje</button>
+                      <button id="replay-btn-yesterday" class="btn btn-outline btn-xs" style="padding:1px 5px;font-size:10px;">Ontem</button>
+                    </div>
+                    <select id="replay-select-vehicle" class="btn btn-outline btn-xs" style="padding:4px 8px;font-size:11.5px;"></select>
+                    <button id="replay-btn-exit" class="btn btn-outline btn-xs">&times; Sair do Replay</button>
+                  </div>
+                </div>
+                <div class="replay-slider-wrap">
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:3px;font-family:'JetBrains Mono',monospace;">
+                    <span id="replay-start-time">Início: 05:00:00</span>
+                    <span id="replay-progress-pct" style="color:#0284c7;font-weight:700;">100% concluído</span>
+                    <span id="replay-end-time">Fim: 06:45:00</span>
+                  </div>
+                  <input type="range" id="replay-range" min="0" max="100" value="0" step="1" />
+                </div>
+                <div class="replay-actions">
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <button id="replay-btn-play" class="btn btn-primary btn-xs" style="min-width:65px;">Play</button>
+                    <button id="replay-btn-reset" class="btn btn-outline btn-xs">Início</button>
+                    <button id="replay-btn-prev" class="btn btn-outline btn-xs" title="Voltar intervalo">−15m</button>
+                    <button id="replay-btn-next" class="btn btn-outline btn-xs" title="Avançar intervalo">+15m</button>
+                    <span class="muted" style="font-size:11px;">Velocidade:</span>
+                    <button class="btn btn-outline btn-xs replay-speed-btn active" data-speed="1">1x</button>
+                    <button class="btn btn-outline btn-xs replay-speed-btn" data-speed="2">2x</button>
+                    <button class="btn btn-outline btn-xs replay-speed-btn" data-speed="5">5x</button>
+                  </div>
+                  <div id="replay-telemetry-badge" class="mono" style="font-size:11.5px;color:var(--text-muted);">
+                    Vel: 0 km/h · KM Percorrido: 0.0 km
+                  </div>
+                </div>
+              </div>
+
+              <!-- Painel para Upload de KML / Rotas -->
+              <div id="kml-upload-panel" class="vehicle-drawer hidden" style="top:58px;bottom:auto;left:auto;right:12px;max-width:440px;z-index:1001;">
+                <div class="drawer-header">
+                  <div>
+                    <h3>Importar Rotas &amp; KMs (KML / XML)</h3>
+                    <span class="muted" style="font-size:11.5px;">Carregue o arquivo exportado do Cittati / OrbBus</span>
+                  </div>
+                  <button id="kml-upload-close" class="icon-btn" title="Fechar">&times;</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px;padding:5px 0;">
+                  <div style="border:2px dashed var(--border);border-radius:8px;padding:15px;text-align:center;background:var(--surface-2);cursor:pointer;" id="drop-zone-kml">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" style="margin:0 auto 6px;color:var(--primary);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <div style="font-size:12px;font-weight:600;">Clique para selecionar ou arraste o arquivo KML aqui</div>
+                    <div class="muted" style="font-size:11px;margin-top:2px;">(ex: export.kml ou qualquer KML do sistema)</div>
+                    <input type="file" id="input-kml-file" accept=".kml,.xml" style="display:none;" />
+                  </div>
+                  <div id="kml-upload-info" style="font-size:11.5px;max-height:120px;overflow-y:auto;display:none;"></div>
+                  <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;">
+                    <button type="button" id="btn-reset-kml" class="btn btn-outline btn-xs" title="Restaurar padrão do sistema">Restaurar Padrão</button>
+                    <button type="button" id="btn-apply-kml" class="btn btn-primary btn-sm" disabled>Processar e Aplicar Rotas</button>
+                  </div>
+                </div>
+              </div>
+              <div id="auttran-live-panel" class="vehicle-drawer hidden" style="top:58px;bottom:auto;left:auto;right:12px;max-width:410px;">
+                <div class="drawer-header">
+                  <div>
+                    <h3>Rastreamento Ao Vivo — Auttran</h3>
+                    <span class="muted" style="font-size:11.5px;">Consulta somente leitura em <code>statcarmoto.php?f=read</code> a cada 5s</span>
+                  </div>
+                  <button id="auttran-panel-close" class="icon-btn" title="Fechar">&times;</button>
+                </div>
+                <form id="auttran-connect-form" style="display:flex;flex-direction:column;gap:8px;">
+                  <input id="auttran-sid" type="text" placeholder="Cole o sid do Payload (ex: 081f3dba8d5fd...)" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" required />
+                  <div style="display:grid;grid-template-columns:1fr 80px;gap:6px;">
+                    <input id="auttran-username" type="text" value="David.santos" placeholder="username" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+                    <input id="auttran-userid" type="text" value="8" placeholder="userid" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+                  </div>
+                  <input id="auttran-cookie" type="text" placeholder="Cookie (opcional — só se pedir sessão)" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <button type="submit" class="btn btn-primary btn-sm">Ativar Tempo Real</button>
+                    <button type="button" id="btn-auttran-stop" class="btn btn-outline btn-sm">Pausar</button>
+                  </div>
+                  <div id="auttran-connect-status" class="muted" style="font-size:11.5px;"></div>
+                </form>
+              </div>
+              <div id="vehicle-drawer" class="vehicle-drawer hidden"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: FROTA & METAS -->
+        <section id="view-frota" class="view-section">
+          <div class="section-header">
+            <h2>Frota Real (26 Aparelhos) · Status dos Aparelhos &amp; Consumo</h2>
+            <span class="pill pill-info">Snapshot 11/11/2026 18:23 · AUTNEW FW 5.0</span>
+          </div>
+
+          <div id="frota-kpis" class="kpi-grid"></div>
+
+          <div class="two-col">
+            <div class="panel-card">
+              <h3>Status dos Aparelhos &amp; Operação (Todos os 26 Carros)</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>id / Carro</th>
+                      <th>AVL / Pos</th>
+                      <th>CNX · IGN · MOT</th>
+                      <th>GPS (Sats/HDOP)</th>
+                      <th>Odômetro</th>
+                      <th>Cliente / Tipo / Tempo</th>
+                      <th>Pass. / Cap.</th>
+                      <th>Imei</th>
+                      <th>Chip (ICCID)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trips-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h3 id="cdf-menu-title">Relatório de consumo do 2556285</h3>
+              <p class="muted" style="margin-top:-6px;font-size:12px;">
+                Item carregado de <code>NEW_CDF_MENU</code> · Odômetro acumulado (km) dos aparelhos ativos.
+              </p>
+              <div id="consumption-chart" class="bar-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: INFRAESTRUTURA & DAEMONS -->
+        <section id="view-infra" class="view-section">
+          <div class="section-header">
+            <h2>Servidor GPRS, Recepção TCP/IMEI em Tempo Real &amp; Daemons</h2>
+            <span id="infra-live-status" class="pill pill-info">Verificando receptor...</span>
+          </div>
+
+          <div class="two-col" style="margin-bottom:16px;">
+            <div class="panel-card">
+              <h3>Testar / Enviar Pacote GPS ao Vivo por IMEI (<code>POST /api/telemetry</code> ou TCP)</h3>
+              <p class="muted" style="font-size:12px;margin:0 0 10px;">
+                O servidor aceita pacotes reais via <strong>TCP (portas 3329 / 9999)</strong> nos formatos Suntech ou <code>IMEI,LAT,LON,VEL,IGN</code>, e via HTTP <code>POST /api/telemetry</code>. Teste abaixo para atualizar o mapa na hora:
+              </p>
+              <form id="live-test-form" class="auth-form" style="margin-top:0;">
+                <select id="live-test-imei" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);min-width:220px;"></select>
+                <input id="live-test-lat" type="text" value="-23.4810" placeholder="Latitude" style="width:110px;" required />
+                <input id="live-test-lon" type="text" value="-46.4920" placeholder="Longitude" style="width:110px;" required />
+                <input id="live-test-speed" type="number" value="62" placeholder="km/h" style="width:80px;" required />
+                <button type="submit" class="btn btn-primary btn-sm">Enviar Sinal GPS</button>
+              </form>
+            </div>
+
+            <div class="panel-card">
+              <h3>Sincronizar Tabela do Auttran (Colar linhas com IMEI + Lat/Lon)</h3>
+              <p class="muted" style="font-size:12px;margin:0 0 8px;">
+                Copie linhas da tabela do painel Auttran e cole abaixo para atualizar os veículos pelo IMEI instantaneamente:
+              </p>
+              <textarea id="auttran-paste-box" rows="2" placeholder="Cole linhas contendo IMEI (15 dígitos) e Lat/Lon (-23.xxxx -46.xxxx)..." style="width:100%;padding:7px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12px;"></textarea>
+              <button id="btn-sync-auttran" class="btn btn-outline btn-sm" style="margin-top:6px;">Sincronizar IMEIs Colados</button>
+            </div>
+          </div>
+
+          <div id="infra-network-cards" class="three-col"></div>
+
+          <h3 style="margin: 8px 0 10px; font-size: 15px;">Daemons &amp; Triggers Configurados (IDs 1 a 8)</h3>
+          <div id="triggers-grid" class="triggers-grid"></div>
+
+          <div class="panel-card">
+            <h3>Console de Pacotes &amp; Eventos em Tempo Real</h3>
+            <div id="infra-logs" class="log-console"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: PARÂMETROS -->
+        <section id="view-parametros" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Catálogo Completo de Parâmetros da Operadora</h2>
+              <small id="params-count-info" class="muted"></small>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-export-json" class="btn btn-outline btn-sm">Exportar JSON</button>
+              <button id="btn-export-csv" class="btn btn-outline btn-sm">Exportar CSV</button>
+              <button id="btn-export-sql" class="btn btn-outline btn-sm">Gerar SQL</button>
+              <button id="btn-reset-params" class="btn btn-primary btn-sm">Restaurar Padrão PDF</button>
+            </div>
+          </div>
+
+          <div class="param-toolbar">
+            <div class="param-search-bar">
+              <input id="param-search" type="search" placeholder="Filtrar por Cód.Int, Nome, Valor ou Descrição..." />
+              <label style="font-size:12.5px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+                <input id="chk-only-modified" type="checkbox" /> Somente editados
+              </label>
+              <label style="font-size:12.5px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+                <input id="chk-reveal-secrets" type="checkbox" /> Revelar chaves/hashes
+              </label>
+            </div>
+            <div id="param-categories" class="cat-chips"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cód.Int</th>
+                    <th>Nome</th>
+                    <th>Valor (Editável)</th>
+                    <th>Descrição (PDF)</th>
+                  </tr>
+                </thead>
+                <tbody id="params-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: SEGURANÇA & INTEGRAÇÕES -->
+        <section id="view-seguranca" class="view-section">
+          <div class="section-header">
+            <h2>Credenciais Administrativas, Integrações &amp; Chaves Google Maps</h2>
+            <button id="btn-toggle-sec-reveal" class="btn btn-outline btn-sm">Alternar Exibição de Segredos</button>
+          </div>
+
+          <div class="three-col">
+            <div class="info-card">
+              <h4>Acesso Administrativo</h4>
+              <ul class="spec-list">
+                <li><span>admin_username:</span><strong id="sec-username" class="mono">admin</strong></li>
+                <li><span>admin_password (SHA-1):</span><strong id="sec-hash" class="mono"></strong></li>
+                <li><span>ServerName:</span><strong id="sec-servername" class="mono"></strong></li>
+                <li><span>URL_UMOE:</span><strong id="sec-umoe" class="mono"></strong></li>
+              </ul>
+            </div>
+
+            <div class="info-card" style="grid-column: span 2;">
+              <h4>Validador de Senha SHA-1 (<code>admin_password</code>)</h4>
+              <p class="muted" style="font-size:12px;margin:0 0 8px;">
+                Valide uma senha em texto claro comparando seu hash SHA-1 com o parâmetro 94 do PDF sem armazenar senhas em texto puro.
+              </p>
+              <form id="sha1-test-form" class="auth-form">
+                <input id="auth-user-inp" type="text" value="admin" placeholder="Usuário" required />
+                <input id="auth-pass-inp" type="password" placeholder="Digite a senha para testar SHA-1..." required />
+                <button type="submit" class="btn btn-primary btn-sm">Verificar Hash</button>
+              </form>
+              <div id="auth-test-result" style="margin-top:10px;"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h3>Chaves Google Maps Cadastradas (10 Domínios / IPs)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cód.Int</th>
+                    <th>Parâmetro / Domínio</th>
+                    <th>Valor (Prefixo)</th>
+                    <th>Observação / Chave Completa</th>
+                  </tr>
+                </thead>
+                <tbody id="gmaps-keys-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-host"></div>
+</body>
+</html>
+

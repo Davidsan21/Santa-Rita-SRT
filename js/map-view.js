@@ -1,0 +1,577 @@
+/**
+ * Gerenciador do Mapa AVL (Leaflet + Fallback Canvas Offline)
+ * Centralizado dinamicamente em MAP_CENTER_LATITUDE, MAP_CENTER_LONGITUDE, MAP_INITIAL_ZOOMLEVEL.
+ */
+window.SRT_MAP = (function () {
+  let map = null;
+  let tileLayer = null;
+  let markers = {};
+  let geofenceLayers = [];
+  let routeLayers = [];
+  let stopLayers = [];
+  let tomtomLayer = null;
+  let trailPolyline = null;
+  let selectedVehicleId = null;
+  let showRoutes = true;
+  let showStops = true;
+  let showGeofences = true;
+  let usingFallback = false;
+  let currentFilter = 'all';
+  let selectedClients = new Set();
+  let searchQuery = '';
+
+  function getMapCenter() {
+    return {
+      lat: window.SRT_DATA.getNum('MAP_CENTER_LATITUDE', -23.487783),
+      lng: window.SRT_DATA.getNum('MAP_CENTER_LONGITUDE', -46.5010196),
+      zoom: window.SRT_DATA.getNum('MAP_INITIAL_ZOOMLEVEL', 15)
+    };
+  }
+
+  function getVehiclePalette(v) {
+    // Vermelho vibrante: sem sinal (CNX=0, GPS=0 ou AVL > 99H)
+    if (v.cnx === 0 || v.gps === 0 || v.avl === '> 99H') {
+      return { fill: '#ef4444', inner: '#dc2626', stroke: '#7f1d1d', text: '#ffffff', halo: 'rgba(239,68,68,0.45)' };
+    }
+    // Verde vivo: ignição ligada
+    if (v.ignOn) {
+      return { fill: '#16a34a', inner: '#22c55e', stroke: '#052e16', text: '#ffffff', halo: 'rgba(34,197,94,0.38)' };
+    }
+    // Cinza destacado: ignição desligada
+    return { fill: '#64748b', inner: '#94a3b8', stroke: '#1e293b', text: '#ffffff', halo: 'rgba(100,116,139,0.28)' };
+  }
+
+  function getVehicleColor(v) {
+    return getVehiclePalette(v).fill;
+  }
+
+  const TILE_PRESETS = {
+    traffic_here: {
+      url: 'https://ts{s}.amm.auttran.com/cacheserver.php?s={s}&base=traffic&type=traffictile&mapID=newest&scheme=normal.traffic.day&z={z}&x={x}&y={y}',
+      attr: '&copy; HERE Traffic / Auttran | SRT OpsMap',
+      subdomains: ['1', '2', '3', '4'],
+      cls: ''
+    },
+    traffic_here_night: {
+      url: 'https://ts{s}.amm.auttran.com/cacheserver.php?s={s}&base=traffic&type=traffictile&mapID=newest&scheme=normal.traffic.night&z={z}&x={x}&y={y}',
+      attr: '&copy; HERE Traffic / Auttran | SRT OpsMap',
+      subdomains: ['1', '2', '3', '4'],
+      cls: ''
+    },
+    voyager: {
+      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attr: '&copy; OpenStreetMap | SRT OpsMap',
+      subdomains: ['a', 'b', 'c'],
+      cls: 'map-style-clean'
+    },
+    osm: {
+      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attr: '&copy; OpenStreetMap | SRT OpsMap',
+      subdomains: ['a', 'b', 'c'],
+      cls: ''
+    },
+    dark: {
+      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attr: '&copy; OpenStreetMap | SRT OpsMap',
+      subdomains: ['a', 'b', 'c'],
+      cls: 'map-style-dark'
+    },
+    satellite: {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      attr: '&copy; Esri | SRT OpsMap',
+      subdomains: [],
+      cls: ''
+    }
+  };
+
+  function createBusIcon(v, isSelected) {
+    const pal = getVehiclePalette(v);
+    const angle = Number(v.bearing) || 0;
+    const labelRot = angle > 0 && angle < 180 ? -90 : 90;
+    const fontSize = String(v.prefix).length >= 4 ? '11' : '13.5';
+    const selGlow = isSelected
+      ? `filter:drop-shadow(0 0 8px rgba(14,165,233,1)) drop-shadow(0 5px 10px rgba(0,0,0,0.55));`
+      : `filter:drop-shadow(0 0 4px ${pal.halo}) drop-shadow(0 4px 7px rgba(0,0,0,0.48));`;
+    const clientText = String(v.cliente || '').trim();
+    const speedText = v.ignOn && v.speed > 0 && v.cnx === 1 ? `${v.speed} km/h` : '';
+    const clientStyleMap = {
+      HSV: 'background:#2563eb;color:#ffffff;',
+      MUN: 'background:#f59e0b;color:#0f172a;',
+      TERM: 'background:#9333ea;color:#ffffff;'
+    };
+    const clientStyle = clientStyleMap[clientText] || 'background:#334155;color:#ffffff;';
+    const labelHtml =
+      clientText || speedText
+        ? `<div style="margin-top:-2px;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:7px;background:#0f172a;border:1.5px solid #ffffff;color:#fff;font-size:10px;font-weight:800;font-family:'JetBrains Mono',monospace;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,0.45);">${
+            clientText ? `<span style="${clientStyle}padding:1px 5px;border-radius:4px;letter-spacing:0.3px;">${clientText}</span>` : ''
+          }${speedText ? `<span style="color:#4ade80;">${speedText}</span>` : ''}</div>`
+        : '';
+
+    const html = `
+      <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
+        <div style="width:42px;height:62px;display:flex;align-items:center;justify-content:center;${selGlow}">
+          <svg viewBox="0 0 38 60" width="36" height="58" style="transform:rotate(${angle}deg);overflow:visible;">
+            <!-- Contorno externo branco de alto contraste -->
+            <rect x="2.2" y="1.2" width="33.6" height="57.6" rx="6.8" fill="none" stroke="#ffffff" stroke-width="3" />
+            <!-- Retrovisores dianteiros -->
+            <rect x="0.2" y="7.5" width="3.2" height="2.4" rx="0.8" fill="#ffffff" stroke="${pal.stroke}" stroke-width="0.9" />
+            <rect x="34.6" y="7.5" width="3.2" height="2.4" rx="0.8" fill="#ffffff" stroke="${pal.stroke}" stroke-width="0.9" />
+            <!-- Carroceria externa -->
+            <rect x="3.5" y="2.5" width="31" height="55" rx="5.5" fill="${pal.fill}" stroke="${pal.stroke}" stroke-width="1.8" />
+            <!-- Teto interno -->
+            <rect x="6.5" y="10.5" width="25" height="39.5" rx="2.5" fill="${pal.inner}" stroke="#ffffff" stroke-width="0.8" stroke-opacity="0.45" />
+            <!-- Para-brisa dianteiro -->
+            <path d="M6 8 Q19 4.5 32 8 L30.5 11.2 Q19 8.8 7.5 11.2 Z" fill="#090d16" />
+            <!-- Saídas/ar no teto -->
+            <path d="M13 13.5v2.5M19 13.5v2.5M25 13.5v2.5M13 44v2.5M19 44v2.5M25 44v2.5" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.38" stroke-linecap="round" />
+            <!-- Barra traseira -->
+            <rect x="7.5" y="52" width="23" height="2.4" rx="1" fill="#090d16" opacity="0.7" />
+            <!-- Número do carro no teto com contorno escuro para leitura máxima -->
+            <text x="19" y="30.5" text-anchor="middle" dominant-baseline="central" transform="rotate(${labelRot} 19 30.5)" fill="${pal.text}" stroke="${pal.stroke}" stroke-width="2.6" paint-order="stroke" font-family="'JetBrains Mono',monospace" font-weight="800" font-size="${fontSize}" letter-spacing="-0.3">${v.prefix}</text>
+          </svg>
+        </div>
+        ${labelHtml}
+      </div>
+    `;
+    return window.L.divIcon({
+      className: 'srt-bus-marker',
+      html,
+      iconSize: [44, 64],
+      iconAnchor: [0, 0]
+    });
+  }
+
+  function setTileStyle(styleName) {
+    if (!map || usingFallback) return;
+    const preset = TILE_PRESETS[styleName] || TILE_PRESETS.traffic_here;
+    const container = document.getElementById('srt-map-canvas');
+    if (container) {
+      container.classList.remove('map-style-clean', 'map-style-dark');
+      if (preset.cls) container.classList.add(preset.cls);
+    }
+    if (!tileLayer || tileLayer._url !== preset.url) {
+      if (tileLayer) map.removeLayer(tileLayer);
+      const opts = { maxZoom: 19, attribution: preset.attr, referrerPolicy: 'no-referrer' };
+      if (preset.subdomains && preset.subdomains.length) opts.subdomains = preset.subdomains;
+      tileLayer = window.L.tileLayer(preset.url, opts);
+      tileLayer.addTo(map);
+    }
+  }
+
+  function init(containerId, onSelectVehicle) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (typeof window.L === 'undefined') {
+      usingFallback = true;
+      renderCanvasFallback(container, onSelectVehicle);
+      return;
+    }
+
+    const center = getMapCenter();
+    map = window.L.map(containerId, {
+      center: [center.lat, center.lng],
+      zoom: center.zoom,
+      zoomControl: true
+    });
+
+    setTileStyle('traffic_here');
+    drawOverlays();
+    updateVehicles(onSelectVehicle);
+  }
+
+  function setTomTomKey(apiKey) {
+    if (!map || usingFallback) return;
+    if (tomtomLayer) {
+      map.removeLayer(tomtomLayer);
+      tomtomLayer = null;
+    }
+    const clean = String(apiKey || '').trim();
+    if (!clean) {
+      try { localStorage.removeItem('srt_tomtom_key'); } catch (e) {}
+      return;
+    }
+    try { localStorage.setItem('srt_tomtom_key', clean); } catch (e) {}
+    tomtomLayer = window.L.tileLayer(
+      `https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(clean)}&thickness=6`,
+      { maxZoom: 19, opacity: 0.85, attribution: '&copy; TomTom Traffic' }
+    ).addTo(map);
+  }
+
+  function drawOverlays() {
+    if (!map || usingFallback) return;
+
+    geofenceLayers.forEach((l) => map.removeLayer(l));
+    routeLayers.forEach((l) => map.removeLayer(l));
+    stopLayers.forEach((l) => map.removeLayer(l));
+    geofenceLayers = [];
+    routeLayers = [];
+    stopLayers = [];
+
+    if (showGeofences) {
+      window.SRT_SIM.GEOFENCES.forEach((g) => {
+        const color = g.type === 'garagem' ? '#0f172a' : g.type === 'terminal' ? '#0284c7' : '#0d9488';
+        const circle = window.L.circle([g.lat, g.lng], {
+          radius: g.radius,
+          color,
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.12,
+          dashArray: g.type === 'garagem' ? null : '5, 5'
+        }).addTo(map);
+        circle.bindPopup(`<strong>${g.name}</strong><br><small>Cerca ${g.id} · Raio ${g.radius}m</small>`);
+        geofenceLayers.push(circle);
+      });
+    }
+
+    if (showRoutes) {
+      window.SRT_SIM.ROUTES.forEach((r) => {
+        if (selectedClients.size > 0 && !selectedClients.has(r.cliente)) {
+          return;
+        }
+        const line = window.L.polyline(r.waypoints, {
+          color: r.color,
+          weight: 3.5,
+          opacity: 0.65
+        }).addTo(map);
+        const kmLabel = r.kmTotal ? ` · <strong>${r.kmTotal} km</strong>` : '';
+        line.bindPopup(`<strong>[${r.cliente}] ${r.name}</strong>${kmLabel}<br><small>${r.desc || ''}</small>`);
+        routeLayers.push(line);
+      });
+    }
+
+    if (showStops && Array.isArray(window.SRT_SIM.STOPS)) {
+      window.SRT_SIM.STOPS.forEach((s) => {
+        const isTerminal = s.type === 'terminal';
+        const isGaragem = s.type === 'garagem';
+        const bg = isTerminal ? '#0284c7' : isGaragem ? '#0f172a' : '#16a34a';
+        const border = isTerminal ? '#0369a1' : isGaragem ? '#334155' : '#15803d';
+        const iconSvg = isTerminal
+          ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="#fff"><path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/></svg>'
+          : isGaragem
+            ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="#fff"><path d="M19 9.3V4h-3v2.6L12 3 2 12h3v8h5v-6h4v6h5v-8h3l-3-2.7z"/></svg>'
+            : '<svg viewBox="0 0 24 24" width="13" height="13" fill="#fff"><circle cx="12" cy="12" r="6"/></svg>';
+
+        const customIcon = window.L.divIcon({
+          className: 'stop-pin-icon',
+          html: `<div style="background:${bg};border:2px solid ${border};width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);cursor:pointer;" title="${s.name}">${iconSvg}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+
+        const stopMarker = window.L.marker([s.lat, s.lng], { icon: customIcon }).addTo(map);
+        stopMarker.bindPopup(`
+          <div style="font-family:sans-serif;font-size:12px;line-height:1.4;">
+            <strong style="color:${bg};font-size:13px;">${s.name}</strong><br>
+            <span style="color:#64748b;">${s.desc}</span><br>
+            <small style="color:#94a3b8;">Coord: ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</small>
+          </div>
+        `);
+        stopLayers.push(stopMarker);
+      });
+    }
+  }
+
+  function matchesFilter(v) {
+    const alerts = window.SRT_SIM.evaluateVehicleAlerts(v);
+    const cli = String(v.cliente || '').trim().toUpperCase();
+    const lin = String(v.linha || '').trim().toUpperCase();
+
+    if (currentFilter === 'line' && !v.inTrip) return false;
+    if (currentFilter === 'ign_on' && !v.ignOn) return false;
+    if (currentFilter === 'garage' && !v.inGarage) return false;
+    if (currentFilter === 'alerts' && alerts.length === 0) return false;
+    if (currentFilter === 'hsv' && cli !== 'HSV') return false;
+    if (currentFilter === 'mun' && cli !== 'MUN' && cli !== 'TERM') return false;
+    if (currentFilter === 'minebea' && cli !== 'MIN' && !cli.includes('MINEBEA') && !lin.includes('MINEBEA')) return false;
+    if (currentFilter === 'oi' && cli !== 'OI' && !lin.includes('OI')) return false;
+
+    if (selectedClients.size > 0) {
+      const matchClient = Array.from(selectedClients).some((c) => {
+        if (c === 'MIN') return cli === 'MIN' || cli.includes('MINEBEA') || lin.includes('MINEBEA');
+        return cli === c || cli.includes(c) || (c.length >= 2 && lin.includes(c));
+      });
+      if (!matchClient) return false;
+    }
+
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const hay = `${v.prefix} ${v.idveic} ${v.cliente} ${v.linha || ''} ${v.imei} ${v.iccid} ${v.tipo} ${v.pontos}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function updateVehicles(onSelectVehicle) {
+    const vehicles = window.SRT_SIM.getVehicles();
+    if (usingFallback) {
+      const container = document.getElementById('srt-map-canvas');
+      if (container) renderCanvasFallback(container, onSelectVehicle);
+      return;
+    }
+    if (!map) return;
+
+    vehicles.forEach((v) => {
+      const visible = matchesFilter(v);
+      const isSelected = v.id === selectedVehicleId;
+
+      if (!visible) {
+        if (markers[v.id]) {
+          map.removeLayer(markers[v.id]);
+          delete markers[v.id];
+        }
+        return;
+      }
+
+      if (!markers[v.id]) {
+        const m = window.L.marker([v.lat, v.lng], {
+          icon: createBusIcon(v, isSelected),
+          zIndexOffset: isSelected ? 1000 : 0
+        }).addTo(map);
+
+        m.on('click', () => {
+          selectedVehicleId = v.id;
+          updateVehicles(onSelectVehicle);
+          if (typeof onSelectVehicle === 'function') onSelectVehicle(v);
+        });
+        markers[v.id] = m;
+      } else {
+        markers[v.id].setLatLng([v.lat, v.lng]);
+        markers[v.id].setIcon(createBusIcon(v, isSelected));
+        markers[v.id].setZIndexOffset(isSelected ? 1000 : 0);
+      }
+    });
+
+    if (trailPolyline) {
+      map.removeLayer(trailPolyline);
+      trailPolyline = null;
+    }
+    if (selectedVehicleId) {
+      const sel = vehicles.find((v) => v.id === selectedVehicleId);
+      if (sel && sel.history.length > 1) {
+        trailPolyline = window.L.polyline(sel.history, {
+          color: '#0284c7',
+          weight: 4,
+          opacity: 0.85,
+          dashArray: '6, 6'
+        }).addTo(map);
+      }
+    }
+  }
+
+  function focusVehicle(v, onSelectVehicle) {
+    selectedVehicleId = v.id;
+    if (map && !usingFallback) {
+      map.setView([v.lat, v.lng], Math.max(map.getZoom(), 15), { animate: true });
+    }
+    updateVehicles(onSelectVehicle);
+  }
+
+  function recenter() {
+    const center = getMapCenter();
+    if (map && !usingFallback) {
+      map.setView([center.lat, center.lng], center.zoom, { animate: true });
+    }
+  }
+
+  function fitAll() {
+    const vehicles = window.SRT_SIM.getVehicles().filter(matchesFilter);
+    if (map && !usingFallback && vehicles.length) {
+      const bounds = window.L.latLngBounds(vehicles.map((v) => [v.lat, v.lng]));
+      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15, animate: true });
+    }
+  }
+
+  function setFilter(filterVal, onSelectVehicle) {
+    currentFilter = filterVal;
+    updateVehicles(onSelectVehicle);
+  }
+
+  function setSelectedClients(clients, onSelectVehicle) {
+    selectedClients = new Set((clients || []).map((c) => String(c).trim().toUpperCase()).filter(Boolean));
+    updateVehicles(onSelectVehicle);
+  }
+
+  function setSearch(q, onSelectVehicle) {
+    searchQuery = q || '';
+    updateVehicles(onSelectVehicle);
+  }
+
+  function toggleRoutes(val) {
+    showRoutes = val;
+    drawOverlays();
+  }
+
+  function toggleStops(val) {
+    showStops = val;
+    drawOverlays();
+  }
+
+  function toggleGeofences(val) {
+    showGeofences = val;
+    drawOverlays();
+  }
+
+  function invalidate() {
+    if (map && !usingFallback) {
+      setTimeout(() => map.invalidateSize(), 60);
+      setTimeout(() => map.invalidateSize(), 240);
+    }
+  }
+
+  function renderCanvasFallback(container, onSelectVehicle) {
+    const vehicles = window.SRT_SIM.getVehicles().filter(matchesFilter);
+    const lats = vehicles.map((v) => v.lat);
+    const lngs = vehicles.map((v) => v.lng);
+    const minLat = (lats.length ? Math.min(...lats) : -23.55) - 0.03;
+    const maxLat = (lats.length ? Math.max(...lats) : -23.19) + 0.03;
+    const minLng = (lngs.length ? Math.min(...lngs) : -46.88) - 0.04;
+    const maxLng = (lngs.length ? Math.max(...lngs) : -46.35) + 0.04;
+
+    const toXY = (lat, lng) => ({
+      x: ((lng - minLng) / (maxLng - minLng)) * 100,
+      y: (1 - (lat - minLat) / (maxLat - minLat)) * 100
+    });
+
+    const routeSvg = showRoutes
+      ? window.SRT_SIM.ROUTES.map((r) => {
+          const pts = r.waypoints
+            .map((w) => {
+              const p = toXY(w[0], w[1]);
+              return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+            })
+            .join(' ');
+          return `<polyline points="${pts}" fill="none" stroke="${r.color}" stroke-width="0.5" stroke-opacity="0.65"/>`;
+        }).join('')
+      : '';
+
+    const markersHtml = vehicles
+      .map((v) => {
+        const p = toXY(v.lat, v.lng);
+        const color = getVehicleColor(v);
+        return `<button data-vid="${v.id}" class="fallback-pin" style="left:${p.x}%;top:${p.y}%;background:${color};" title="Carro ${v.prefix} (${v.cliente || 'Garagem/Disp.'})">${v.prefix}</button>`;
+      })
+      .join('');
+
+    container.innerHTML = `
+      <div class="fallback-map-wrap">
+        <div class="fallback-badge">Modo Radar Vetorial (${vehicles.length} veículos · Guarulhos ↔ Jundiaí)</div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="fallback-svg">${routeSvg}</svg>
+        ${markersHtml}
+      </div>
+    `;
+
+    container.querySelectorAll('.fallback-pin').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const v = window.SRT_SIM.getVehicles().find((item) => item.id === btn.dataset.vid);
+        if (v && onSelectVehicle) {
+          selectedVehicleId = v.id;
+          onSelectVehicle(v);
+        }
+      });
+    });
+  }
+
+  let replayMarker = null;
+  let replayPolyline = null;
+  let replayFullTrackPolyline = null;
+
+  function createReplayDivIcon(label) {
+    return window.L.divIcon({
+      className: 'replay-bus-icon',
+      html: `<div style="background:#0284c7;color:#ffffff;border:2.5px solid #ffffff;border-radius:14px;padding:3px 10px;font-size:11.5px;font-weight:800;font-family:'JetBrains Mono',monospace;box-shadow:0 4px 12px rgba(0,0,0,0.55);display:flex;align-items:center;gap:6px;white-space:nowrap;letter-spacing:0.2px;pointer-events:none;">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="#ffffff"><path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/></svg>
+              <span>${label || 'Replay'}</span>
+             </div>`,
+      iconSize: [140, 28],
+      iconAnchor: [70, 14]
+    });
+  }
+
+  function showReplayTrack(trackCoords, currentPoint, label, shouldFit) {
+    if (!map || usingFallback) return;
+
+    // Traçado completo da rota (já fica pronto e visível por inteiro no mapa)
+    if (!replayFullTrackPolyline) {
+      replayFullTrackPolyline = window.L.polyline(trackCoords, {
+        color: '#0284c7',
+        weight: 6,
+        opacity: 0.45,
+        dashArray: null
+      }).addTo(map);
+      if (shouldFit !== false) {
+        try {
+          map.fitBounds(replayFullTrackPolyline.getBounds(), { padding: [50, 50], maxZoom: 14 });
+        } catch (e) {}
+      }
+    } else {
+      replayFullTrackPolyline.setLatLngs(trackCoords);
+      if (shouldFit) {
+        try {
+          map.fitBounds(replayFullTrackPolyline.getBounds(), { padding: [50, 50], maxZoom: 14 });
+        } catch (e) {}
+      }
+    }
+
+    // Traçado percorrido em destaque (linha tracejada âmbar vibrante)
+    const traversedCoords = trackCoords.slice(0, Math.max(1, trackCoords.findIndex(pt => pt[0] === currentPoint[0] && pt[1] === currentPoint[1]) + 1));
+    if (!replayPolyline) {
+      replayPolyline = window.L.polyline(traversedCoords.length ? traversedCoords : [currentPoint], {
+        color: '#f59e0b',
+        weight: 6,
+        opacity: 0.95
+      }).addTo(map);
+    } else {
+      replayPolyline.setLatLngs(traversedCoords.length ? traversedCoords : [currentPoint]);
+    }
+
+    // Atualiza marcador SEMPRE com o novo ícone contendo o texto correto (sem depender de DOM ID)
+    if (!replayMarker) {
+      replayMarker = window.L.marker(currentPoint, { icon: createReplayDivIcon(label), zIndexOffset: 2000 }).addTo(map);
+    } else {
+      replayMarker.setLatLng(currentPoint);
+      replayMarker.setIcon(createReplayDivIcon(label));
+    }
+  }
+
+  function clearReplayTrack() {
+    if (replayFullTrackPolyline && map) {
+      map.removeLayer(replayFullTrackPolyline);
+      replayFullTrackPolyline = null;
+    }
+    if (replayPolyline && map) {
+      map.removeLayer(replayPolyline);
+      replayPolyline = null;
+    }
+    if (replayMarker && map) {
+      map.removeLayer(replayMarker);
+      replayMarker = null;
+    }
+  }
+
+  function refreshOverlays() {
+    drawOverlays();
+  }
+
+  return {
+    init,
+    updateVehicles,
+    focusVehicle,
+    recenter,
+    fitAll,
+    setFilter,
+    setSelectedClients,
+    getSelectedClients: () => Array.from(selectedClients),
+    setSearch,
+    setTileStyle,
+    toggleRoutes,
+    toggleStops,
+    toggleGeofences,
+    refreshOverlays,
+    showReplayTrack,
+    clearReplayTrack,
+    setTomTomKey,
+    invalidate,
+    getSelectedId: () => selectedVehicleId
+  };
+})();

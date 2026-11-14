@@ -1,0 +1,1345 @@
+/**
+ * Controlador principal — Sistema Web SRT OpsMap (Santa Rita Turismo)
+ */
+(function () {
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  let activeTab = 'mapa';
+  let activeParamCategory = 'Todos';
+  let paramSearch = '';
+  let onlyModifiedParams = false;
+  let selectedVehicleId = null;
+  let revealSecrets = false;
+  let selectedClients = new Set();
+
+  const escHtml = (str) =>
+    String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  function showToast(msg, type = 'info') {
+    const host = $('#toast-host');
+    if (!host) return;
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.textContent = msg;
+    host.appendChild(el);
+    setTimeout(() => {
+      el.classList.add('fade-out');
+      setTimeout(() => el.remove(), 300);
+    }, 3200);
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // Navegação por abas
+  function switchTab(tabName) {
+    activeTab = tabName;
+    $$('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabName));
+    $$('.view-section').forEach((sec) => sec.classList.toggle('active', sec.id === `view-${tabName}`));
+
+    if (tabName === 'mapa') {
+      window.SRT_MAP.invalidate();
+      renderMapSidebar();
+    } else if (tabName === 'frota') {
+      renderFrotaView();
+    } else if (tabName === 'infra') {
+      renderInfraView();
+    } else if (tabName === 'parametros') {
+      renderParamsView();
+    } else if (tabName === 'seguranca') {
+      renderSecurityView();
+    }
+  }
+
+  function renderHeaderMeta() {
+    const stats = window.SRT_SIM.getStats();
+    const city = window.SRT_DATA.get('CITY_CODE');
+    const server = window.SRT_DATA.get('ServerName');
+    const fiscal = window.SRT_DATA.get('DIAFISCAL_STARTS_AT');
+    const delay = window.SRT_DATA.get('GPRSSERVER_MAPDELAY');
+    const speedMax = window.SRT_DATA.get('VELOCIDADE_MAXIMA');
+
+    $('#hdr-operadora').textContent = city;
+    $('#hdr-server').textContent = `${server} · ${window.SRT_DATA.get('AVLCONFIG_REAL_SERVER_IP')}`;
+    $('#hdr-fiscal').textContent = `Dia Fiscal ${fiscal}`;
+    $('#hdr-delay').textContent = `Buffer Mapa ${delay}s`;
+    const live = window.SRT_SIM.getLiveStatus();
+    const liveBadge = $('#hdr-live-badge');
+    if (liveBadge) {
+      if (live.auttran?.enabled && live.auttran?.lastSync) {
+        liveBadge.textContent = `Auttran Ao Vivo (${live.auttran.lastTotal} veíc. · ${live.auttran.lastSync})`;
+        liveBadge.className = 'pill pill-ok live-pulse';
+      } else if (live.auttran?.enabled && live.auttran?.lastError) {
+        liveBadge.textContent = 'Auttran: erro de sessão';
+        liveBadge.className = 'pill pill-danger';
+      } else if (live.apiConnected) {
+        const isVercel = live.activePorts.includes('HTTPS/Vercel');
+        liveBadge.textContent = isVercel ? 'Vercel Pronto · Conecte o Auttran' : `Receptor Ativo (TCP ${live.activePorts.join('/')})`;
+        liveBadge.className = 'pill pill-info';
+      } else {
+        liveBadge.textContent = 'Snapshot 18:23';
+        liveBadge.className = 'pill pill-muted';
+      }
+    }
+    $('#hdr-fleet-badge').textContent = `${stats.totalFleet}/${stats.limite} (+${stats.tolerancia} tol.) · ${stats.online} online`;
+    $('#hdr-fleet-badge').className =
+      'pill ' + (stats.offline > 0 ? 'pill-warn' : stats.totalFleet > stats.maxTolerado ? 'pill-danger' : 'pill-ok');
+    $('#hdr-speed-limit').textContent = `Máx ${speedMax} km/h`;
+
+    const modCount = window.SRT_DATA.getAll().filter((p) => window.SRT_DATA.isModified(p.name)).length;
+    const badge = $('#nav-mod-count');
+    if (badge) {
+      badge.textContent = modCount;
+      badge.style.display = modCount > 0 ? 'inline-flex' : 'none';
+    }
+  }
+
+  // ==================== VIEW 1: MAPA ====================
+  function onSelectVehicle(v) {
+    selectedVehicleId = v ? v.id : null;
+    renderMapSidebar();
+    renderVehicleDrawer(v);
+  }
+
+  function renderClientChips() {
+    const host = $('#map-client-chips');
+    if (!host) return;
+    const allVehicles = window.SRT_SIM.getVehicles();
+    const known = ['HSV', 'MUN', 'TERM', 'MIN', 'OI'];
+    const clientLabels = {
+      HSV: 'HSV',
+      MUN: 'MUN',
+      TERM: 'TERM',
+      MIN: 'MIN (Minebea)',
+      OI: 'OI'
+    };
+    const liveClients = allVehicles
+      .map((v) => String(v.cliente || '').trim().toUpperCase())
+      .filter(Boolean);
+    const clients = Array.from(new Set([...known, ...liveClients]));
+
+    const chipsHtml = clients
+      .map((c) => {
+        const count = allVehicles.filter((v) => {
+          const cli = String(v.cliente || '').trim().toUpperCase();
+          const lin = String(v.linha || '').trim().toUpperCase();
+          if (c === 'MIN') return cli === 'MIN' || cli.includes('MINEBEA') || lin.includes('MINEBEA');
+          return cli === c || cli.includes(c) || (c.length >= 2 && lin.includes(c));
+        }).length;
+        const active = selectedClients.has(c) ? 'active' : '';
+        const label = clientLabels[c] || c;
+        return `<button type="button" class="client-chip ${active}" data-client="${escHtml(c)}">${escHtml(label)} <small>(${count})</small></button>`;
+      })
+      .join('');
+
+    const clearBtn =
+      selectedClients.size > 0
+        ? '<button type="button" class="client-chip client-chip-clear" data-clear="1">Limpar</button>'
+        : '';
+
+    host.innerHTML = chipsHtml + clearBtn;
+
+    host.querySelectorAll('.client-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.clear) {
+          selectedClients.clear();
+        } else {
+          const c = btn.dataset.client;
+          if (selectedClients.has(c)) selectedClients.delete(c);
+          else selectedClients.add(c);
+        }
+        window.SRT_MAP.setSelectedClients(Array.from(selectedClients), onSelectVehicle);
+        renderMapSidebar();
+      });
+    });
+  }
+
+  function renderMapSidebar() {
+    const listEl = $('#map-vehicle-list');
+    if (!listEl) return;
+    renderClientChips();
+    const filter = $('#map-filter')?.value || 'all';
+    const q = ($('#map-search')?.value || '').toLowerCase();
+
+    const vehicles = window.SRT_SIM.getVehicles().filter((v) => {
+      const alerts = window.SRT_SIM.evaluateVehicleAlerts(v);
+      const cli = String(v.cliente || '').trim().toUpperCase();
+      const lin = String(v.linha || '').trim().toUpperCase();
+
+      if (filter === 'line' && !v.inTrip) return false;
+      if (filter === 'hsv' && cli !== 'HSV') return false;
+      if (filter === 'mun' && cli !== 'MUN' && cli !== 'TERM') return false;
+      if (filter === 'minebea' && cli !== 'MIN' && !cli.includes('MINEBEA') && !lin.includes('MINEBEA')) return false;
+      if (filter === 'oi' && cli !== 'OI' && !lin.includes('OI')) return false;
+      if (filter === 'ign_on' && !v.ignOn) return false;
+      if (filter === 'garage' && !v.inGarage) return false;
+      if (filter === 'alerts' && alerts.length === 0) return false;
+
+      if (selectedClients.size > 0) {
+        const matchClient = Array.from(selectedClients).some((c) => {
+          if (c === 'MIN') return cli === 'MIN' || cli.includes('MINEBEA') || lin.includes('MINEBEA');
+          return cli === c || cli.includes(c) || (c.length >= 2 && lin.includes(c));
+        });
+        if (!matchClient) return false;
+      }
+
+      if (q) {
+        const hay = `${v.prefix} ${v.idveic} ${v.cliente} ${v.linha || ''} ${v.imei} ${v.iccid} ${v.tipo} ${v.pontos}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    $('#map-count-label').textContent = `${vehicles.length} veículos exibidos`;
+
+    listEl.innerHTML = vehicles
+      .map((v) => {
+        const alerts = window.SRT_SIM.evaluateVehicleAlerts(v);
+        const isSel = v.id === selectedVehicleId;
+        const badgeCls =
+          v.cnx === 0 || v.gps === 0 || v.avl === '> 99H'
+            ? 'dot-red'
+            : v.ignOn
+              ? 'dot-green'
+              : 'dot-slate';
+        const linePart = v.linha ? ` · ${v.linha}` : v.tempo ? ` · ${v.tempo}` : '';
+        const opLabel = v.cliente ? `${v.cliente}${linePart}` : v.inGarage ? 'Garagem SRT' : '[sem viagem]';
+        const rightMeta = v.cnx === 0 ? 'OFFLINE' : v.ignOn ? `${v.speed} km/h` : `AVL ${v.avl}`;
+        return `
+          <button class="veh-item ${isSel ? 'selected' : ''}" data-vid="${escHtml(v.id)}">
+            <div class="veh-item-top">
+              <span class="veh-title"><span class="status-dot ${badgeCls}"></span>Carro ${escHtml(v.prefix)} <small class="muted">#${v.idveic}</small></span>
+              <span class="veh-speed mono">${escHtml(rightMeta)}</span>
+            </div>
+            <div class="veh-item-sub">
+              <span>${escHtml(opLabel)}</span>
+              <span>${v.ignOn ? 'IGN ON' : 'IGN OFF'} · ${v.sats} sats${v.tstamp ? ' · ' + escHtml(v.tstamp.slice(11, 19)) : ''}</span>
+            </div>
+            ${alerts.length ? `<div class="veh-alerts-mini">${alerts.map((a) => `<span class="mini-tag mini-${a.severity}">${escHtml(a.label)}</span>`).join('')}</div>` : ''}
+          </button>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.veh-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const v = window.SRT_SIM.getVehicles().find((item) => item.id === btn.dataset.vid);
+        if (v) {
+          window.SRT_MAP.focusVehicle(v, onSelectVehicle);
+          onSelectVehicle(v);
+        }
+      });
+    });
+
+    if (selectedVehicleId) {
+      const current = window.SRT_SIM.getVehicles().find((v) => v.id === selectedVehicleId);
+      if (current) renderVehicleDrawer(current);
+    }
+  }
+
+  function renderVehicleDrawer(v) {
+    const drawer = $('#vehicle-drawer');
+    if (!drawer) return;
+    if (!v) {
+      drawer.classList.add('hidden');
+      return;
+    }
+    drawer.classList.remove('hidden');
+    const alerts = window.SRT_SIM.evaluateVehicleAlerts(v);
+    const suntech = window.SRT_SIM.decodeSuntechMask(v.suntechMask);
+
+    const trafficLabel = !v.ignOn
+      ? 'Estacionado / Ignição OFF'
+      : v.speed >= 45
+        ? 'Fluxo Livre'
+        : v.speed >= 20
+          ? 'Trânsito Moderado'
+          : 'Trânsito Lento / Parado';
+    const svUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.lat},${v.lng}&heading=${v.bearing}`;
+
+    drawer.innerHTML = `
+      <div class="drawer-header">
+        <div>
+          <h3>Carro ${escHtml(v.prefix)} <small class="muted">(idveic ${v.idveic} · Chapa ${escHtml(v.chapa)})</small></h3>
+          <span class="muted">${escHtml(v.operadora)} · ${v.cliente ? `Cliente ${escHtml(v.cliente)}${v.linha ? ` · ${escHtml(v.linha)}` : ''} (${escHtml(v.tipo)} ${escHtml(v.tempo)})` : escHtml(v.tipo)}</span>
+          <div id="drawer-street-name" class="muted" style="font-size:11.5px;margin-top:3px;">Localizando rua atual...</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <a href="${svUrl}" target="_blank" rel="noopener" class="btn btn-outline btn-xs">Street View</a>
+          <button id="drawer-close" class="icon-btn" title="Fechar">&times;</button>
+        </div>
+      </div>
+      <div class="drawer-grid">
+        <div class="kv"><span>Velocidade &amp; Trânsito na Via</span><strong class="mono">${v.speed} km/h · ${escHtml(trafficLabel)}</strong></div>
+        <div class="kv"><span>Último Sinal / Origem</span><strong class="mono">${escHtml(v.tstamp || v.receivedAt || '18:23')} (${escHtml(v.liveSource || 'Snapshot')})</strong></div>
+        <div class="kv"><span>Coordenadas / Status AVL</span><strong class="mono">${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${escHtml(v.avl)}</strong></div>
+        <div class="kv"><span>GPS (Sats / HDOP / SOQ)</span><strong>${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}</strong></div>
+        <div class="kv"><span>Odômetro / Capacidade</span><strong>${v.odometro.toLocaleString('pt-BR')} km · Passag. ${v.passageiros}/${v.capac}</strong></div>
+        <div class="kv"><span>IMEI / ICCID (${escHtml(v.chip)})</span><strong class="mono" style="font-size:11px;">${escHtml(v.imei)}<br>${escHtml(v.iccid)}</strong></div>
+      </div>
+      <div class="suntech-box">
+        <div class="suntech-title">Entradas &amp; Telemetria (${escHtml(v.debug)} · Leitor ${escHtml(v.leitor)})</div>
+        <div class="suntech-bits">
+          <span class="pill ${v.cnx ? 'pill-ok' : 'pill-danger'}">CNX: ${v.cnx}</span>
+          <span class="pill ${v.gps ? 'pill-ok' : 'pill-danger'}">GPS: ${v.gps}</span>
+          <span class="pill ${v.ignicao ? 'pill-ok' : 'pill-muted'}">Ignição: ${v.ignicao}</span>
+          <span class="pill ${v.motor ? 'pill-ok' : 'pill-muted'}">Motor: ${v.motor}</span>
+          <span class="pill pill-muted">Limpador: ${v.limpador}</span>
+          <span class="pill pill-muted">Bat: ${v.bat}</span>
+        </div>
+        <small class="muted">SENSOR_PORTA ${escHtml(window.SRT_DATA.get('SENSOR_PORTA'))}: ${escHtml(suntech.raw)} ${v.pontos ? `· Pontos: ${escHtml(v.pontos)}` : ''}</small>
+      </div>
+      ${
+        alerts.length
+          ? `<div class="drawer-alerts">${alerts.map((a) => `<span class="pill pill-${a.severity === 'critical' || a.severity === 'danger' ? 'danger' : 'warn'}">${escHtml(a.label)}</span>`).join('')}</div>`
+          : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
+      }
+      <form id="send-msg-form" class="msg-form">
+        <input id="send-msg-input" type="text" placeholder="Enviar comando/mensagem ao aparelho (Trigger #${escHtml(window.SRT_DATA.get('GPRSSERVER_TRIGGER_ID_MENSAGENS'))})..." required />
+        <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
+      </form>
+    `;
+
+    $('#drawer-close').addEventListener('click', () => {
+      selectedVehicleId = null;
+      drawer.classList.add('hidden');
+      renderMapSidebar();
+    });
+
+    $('#send-msg-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('#send-msg-input');
+      const text = input.value.trim();
+      if (!text) return;
+      window.SRT_SIM.sendCommandToVehicle(v.id, text);
+      showToast(`Mensagem enviada para Carro ${v.prefix} via Trigger #${window.SRT_DATA.get('GPRSSERVER_TRIGGER_ID_MENSAGENS')}`, 'success');
+      input.value = '';
+    });
+
+    window.SRT_SIM.lookupStreetName(v.lat, v.lng).then((street) => {
+      const el = $('#drawer-street-name');
+      if (el && selectedVehicleId === v.id) {
+        el.textContent = street ? `Via atual: ${street}` : `Coordenada: ${v.lat.toFixed(5)}, ${v.lng.toFixed(5)}`;
+      }
+    });
+  }
+
+  // ==================== VIEW 2: FROTA & METAS ====================
+  function renderFrotaView() {
+    const stats = window.SRT_SIM.getStats();
+    const vehicles = window.SRT_SIM.getVehicles();
+
+    let cdfMenuTitle = 'Relatório de consumo do 2556285';
+    try {
+      const parsed = JSON.parse(window.SRT_DATA.get('NEW_CDF_MENU'));
+      if (parsed?.root?.[0]?.text) cdfMenuTitle = parsed.root[0].text;
+    } catch (e) {}
+    $('#cdf-menu-title').textContent = cdfMenuTitle;
+
+    $('#frota-kpis').innerHTML = `
+      <div class="kpi-card">
+        <span class="kpi-label">Aparelhos Cadastrados vs Contrato</span>
+        <strong class="kpi-val">${stats.totalFleet} <small>/ ${stats.limite} (+${stats.tolerancia} tol.)</small></strong>
+        <span class="kpi-sub">${stats.online} Online (CNX=1) · <span class="${stats.offline > 0 ? 'text-danger' : ''}">${stats.offline} Offline (Carro 775)</span></span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Ignição &amp; Em Viagem</span>
+        <strong class="kpi-val">${stats.ignOn} IGN ON <small>· ${stats.inTrip} em linha</small></strong>
+        <span class="kpi-sub">${stats.inGarage} na Garagem SRT · ${stats.passengers} passageiros embarcados</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Operação por Cliente</span>
+        <strong class="kpi-val">HSV: ${vehicles.filter((v) => v.cliente === 'HSV').length} · MUN: ${vehicles.filter((v) => v.cliente === 'MUN').length}</strong>
+        <span class="kpi-sub">TERM: ${vehicles.filter((v) => v.cliente === 'TERM').length} · [sem viagem]: ${vehicles.filter((v) => !v.inTrip).length}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Alertas de Telemetria</span>
+        <strong class="kpi-val ${stats.alertsCount > 0 ? 'text-warn' : ''}">${stats.alertsCount} aparelhos</strong>
+        <span class="kpi-sub">Offline 775 (&gt;99H), Delay 967 (4m38s), GPS fraco 8670 (6 sats)</span>
+      </div>
+    `;
+
+    $('#trips-tbody').innerHTML = vehicles
+      .map((v) => {
+        const cnxCls = v.cnx ? 'pill-ok' : 'pill-danger';
+        const opCls = v.inTrip ? 'pill-info' : 'pill-muted';
+        return `
+          <tr>
+            <td><strong>${escHtml(v.prefix)}</strong> <small class="muted">#${v.idveic}</small></td>
+            <td class="mono">${escHtml(v.avl)}<br><small class="muted">${escHtml(v.pos)}</small></td>
+            <td>
+              <span class="pill ${cnxCls}">CNX ${v.cnx}</span>
+              <span class="pill ${v.ignicao ? 'pill-ok' : 'pill-muted'}">IGN ${v.ignicao}</span>
+              <span class="pill ${v.motor ? 'pill-ok' : 'pill-muted'}">MOT ${v.motor}</span>
+            </td>
+            <td class="mono">${v.sats} sats · ${v.hdop}</td>
+            <td class="mono">${v.odometro.toLocaleString('pt-BR')} km</td>
+            <td>
+              ${v.cliente ? `<span class="pill ${opCls}">${escHtml(v.cliente)} · ${escHtml(v.tempo)}</span>` : '<span class="muted">[sem viagem]</span>'}
+              ${v.pontos ? `<br><small class="muted">Ponto: ${escHtml(v.pontos)}</small>` : ''}
+            </td>
+            <td class="mono">${v.passageiros} / ${v.capac}</td>
+            <td class="mono" style="font-size:11.5px;">${escHtml(v.imei)}</td>
+            <td class="mono" style="font-size:11.5px;">${escHtml(v.iccid)}<br><small class="muted">${escHtml(v.chip)} · SOQ ${v.soq}</small></td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    // Top veículos por odômetro acumulado (NEW_CDF_MENU)
+    const topOdo = [...vehicles].sort((a, b) => b.odometro - a.odometro).slice(0, 10);
+    const maxOdo = Math.max(...topOdo.map((v) => v.odometro), 1);
+    $('#consumption-chart').innerHTML = topOdo
+      .map((v) => {
+        const pct = Math.round((v.odometro / maxOdo) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-label"><strong>Carro ${escHtml(v.prefix)}</strong> <small class="muted">(${escHtml(v.cliente || 'GAR')})</small></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+            <div class="bar-val mono">${v.odometro.toLocaleString('pt-BR')} km</div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // ==================== VIEW 3: INFRAESTRUTURA & DAEMONS ====================
+  function renderInfraView() {
+    const live = window.SRT_SIM.getLiveStatus();
+    const statusEl = $('#infra-live-status');
+    if (statusEl) {
+      if (live.apiConnected) {
+        statusEl.textContent = `Receptor Ativo · TCP [${live.activePorts.join(', ') || 'sem portas'}] · ${live.liveCount} atualizados`;
+        statusEl.className = 'pill pill-ok';
+      } else {
+        statusEl.textContent = 'API/TCP offline — reinicie serve.ps1 para ativar receptor';
+        statusEl.className = 'pill pill-warn';
+      }
+    }
+
+    const selImei = $('#live-test-imei');
+    if (selImei && selImei.options.length === 0) {
+      selImei.innerHTML = window.SRT_SIM.getVehicles()
+        .map((v) => `<option value="${escHtml(v.imei)}">Carro ${escHtml(v.prefix)} · IMEI ${escHtml(v.imei)}</option>`)
+        .join('');
+    }
+
+    const activeClients = window.SRT_SIM.getVehicles().filter((v) => v.ignOn).length;
+    const maxClients = window.SRT_DATA.getNum('GPRSSERVER_MAX_CLIENTS', 500);
+    const debugDesc = {
+      0: '0 = quiet / fatal',
+      1: '1 = errors',
+      2: '2 = warning',
+      3: '3 = notice',
+      4: '4 = debug verbose'
+    }[window.SRT_DATA.get('GPRSSERVER_DEBUG_LEVEL')] || window.SRT_DATA.get('GPRSSERVER_DEBUG_LEVEL');
+
+    $('#infra-network-cards').innerHTML = `
+      <div class="info-card">
+        <h4>Servidor AVL & Portas TCP</h4>
+        <ul class="spec-list">
+          <li><span>AVL Real IP:</span><strong class="mono">${escHtml(window.SRT_DATA.get('AVLCONFIG_REAL_SERVER_IP'))}</strong></li>
+          <li><span>GPRS Server TCP:</span><strong class="mono">${escHtml(window.SRT_DATA.get('GPRSSERVER_TCP_PORT'))}</strong></li>
+          <li><span>CDF GPRS Port:</span><strong class="mono">${escHtml(window.SRT_DATA.get('CDF_GPRS_PORT'))}</strong></li>
+          <li><span>Suntech TCP Port:</span><strong class="mono">${escHtml(window.SRT_DATA.get('SUNTECH_TCP_PORT'))}</strong></li>
+          <li><span>Conexões Ativas / Máx:</span><strong>${activeClients} / ${maxClients}</strong></li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h4>Buffers, Timeouts & Keep-Alive</h4>
+        <ul class="spec-list">
+          <li><span>Debug Level:</span><strong>${escHtml(debugDesc)}</strong></li>
+          <li><span>Keep-Alive / Identify:</span><strong>${escHtml(window.SRT_DATA.get('GPRSSERVER_SERVER_KEEPALIVE_FREQUENCY'))}s / ${escHtml(window.SRT_DATA.get('GPRSSERVER_IDENTIFY_TIMEOUT'))}s</strong></li>
+          <li><span>Inactivity (Terminal / Painel):</span><strong>${escHtml(window.SRT_DATA.get('GPRSSERVER_SERVER_INACTIVITY_TIMEOUT'))}s / ${escHtml(window.SRT_DATA.get('GPRSSERVER_SERVER_INACTIVITY_TIMEOUT_PAINEL'))}s</strong></li>
+          <li><span>Delayed ACK (Len / Age):</span><strong>${escHtml(window.SRT_DATA.get('GPRSSERVER_SERVER_DELAYEDACKLEN'))} B / ${escHtml(window.SRT_DATA.get('GPRSSERVER_SERVER_DELAYEDACK_AGE'))}s</strong></li>
+          <li><span>Uploads Simultâneos / KillCmd:</span><strong>${escHtml(window.SRT_DATA.get('GPRSSERVER_MAX_SIMULTANEOUS_UPLOADS'))} / ${escHtml(window.SRT_DATA.get('GPRSSERVER_SERVER_KILLCMD_TIMEOUT'))}s</strong></li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h4>Housekeeping & Retenção (${escHtml(window.SRT_DATA.get('HOUSEKEEPING_STARTS_AT'))})</h4>
+        <ul class="spec-list">
+          <li><span>Backup Diário:</span><strong>${window.SRT_DATA.get('HOUSEKEEPING_BACKUP_DIARIO_ENABLED') === '1' ? 'Ativo' : 'Desativado'} (Sobrescrever: ${escHtml(window.SRT_DATA.get('HOUSEKEEPING_BACKUP_DIARIO_SOBRESCREVER'))})</strong></li>
+          <li><span>Meta / Playback:</span><strong>${escHtml(window.SRT_DATA.get('HOUSEKEEPING_META_MANTER_DIAS'))}d / ${escHtml(window.SRT_DATA.get('HOUSEKEEPING_PLAYBACK_MANTER_DIAS'))}d</strong></li>
+          <li><span>Logs (Activity / Broadcast / VLog):</span><strong>${escHtml(window.SRT_DATA.get('HOUSEKEEPING_ACTIVITYLOG_MANTER_DIAS'))}d / ${escHtml(window.SRT_DATA.get('HOUSEKEEPING_BROADCASTLOG_MANTER_DIAS'))}d / ${escHtml(window.SRT_DATA.get('HOUSEKEEPING_VLOG_MANTER_DIAS'))}d</strong></li>
+          <li><span>Realocações / Bypass Status:</span><strong>${escHtml(window.SRT_DATA.get('HOUSEKEEPING_REALOCACOES_MANTER_DIAS'))}d / Bypass=${escHtml(window.SRT_DATA.get('HOUSEKEEPING_BYPASSA_STATUS_DO_SISTEMA'))}</strong></li>
+          <li><span>Chat / Passagens / Tempos:</span><strong class="text-warn">${escHtml(window.SRT_DATA.get('HOUSEKEEPING_CHAT_MANTER_DIAS'))}d / ${escHtml(window.SRT_DATA.get('HOUSEKEEPING_PASSAGENS_MANTER_DIAS'))}d / ${escHtml(window.SRT_DATA.get('HOUSEKEEPING_TEMPOS_MANTER_DIAS'))}d</strong></li>
+        </ul>
+      </div>
+    `;
+
+    const triggers = [
+      { key: 'MINUTEUPDATE_ESCALAS_TRIGGER_ID', label: 'MinuteUpdate Escalas', gran: `${window.SRT_DATA.get('MINUTEUPDATE_ESCALAS_GRANULARITY')} min` },
+      { key: 'METAS_TRIGGER_ID', label: 'MetasDaemon', gran: `${window.SRT_DATA.get('METAS_GRANULARITY')}s` },
+      { key: 'GPRSSERVER_TRIGGER_ID_VEICULOS', label: 'Reload Veículos', gran: `${window.SRT_DATA.get('GPRSSERVER_TRIGGER_GRANULARITY')}s` },
+      { key: 'GPRSSERVER_TRIGGER_ID_PONTOS', label: 'Reload Pontos', gran: `${window.SRT_DATA.get('GPRSSERVER_TRIGGER_GRANULARITY')}s` },
+      { key: 'GPRSSERVER_TRIGGER_ID_MENSAGENS', label: 'Envio Mensagens', gran: `${window.SRT_DATA.get('GPRSSERVER_TRIGGER_GRANULARITY')}s` },
+      { key: 'GPRSSERVER_TRIGGER_ID_FIRMWARE', label: 'Novo Firmware', gran: `${window.SRT_DATA.get('GPRSSERVER_TRIGGER_GRANULARITY')}s` },
+      { key: 'PEOPLEDAEMON_TRIGGER_ID', label: 'PeopleDaemon', gran: `${window.SRT_DATA.get('PEOPLEDAEMON_TRIGGER_GRANULARITY')}s` },
+      { key: 'METAS_RESTART_TRIGGER_ID', label: 'Restart MetasDaemon', gran: 'Sob demanda' }
+    ];
+
+    $('#triggers-grid').innerHTML = triggers
+      .map(
+        (t) => `
+      <div class="trigger-card">
+        <div>
+          <span class="pill pill-info">ID #${escHtml(window.SRT_DATA.get(t.key))}</span>
+          <strong>${escHtml(t.label)}</strong>
+          <small class="muted">${escHtml(t.key)} · Ciclo: ${escHtml(t.gran)}</small>
+        </div>
+        <button class="btn btn-xs btn-outline trigger-fire-btn" data-key="${escHtml(t.key)}" data-label="${escHtml(t.label)}">Disparar</button>
+      </div>
+    `
+      )
+      .join('');
+
+    $$('.trigger-fire-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.SRT_SIM.triggerDaemon(btn.dataset.key, btn.dataset.label);
+        showToast(`Trigger ${btn.dataset.label} disparado`, 'success');
+        renderInfraLogs();
+      });
+    });
+
+    renderInfraLogs();
+  }
+
+  function renderInfraLogs() {
+    const el = $('#infra-logs');
+    if (!el) return;
+    el.innerHTML = window.SRT_SIM.getLogs()
+      .map(
+        (l) => `<div class="log-line log-${escHtml(l.level.toLowerCase())}"><span class="log-ts">[${escHtml(l.ts)}]</span> <span class="log-lvl">${escHtml(l.level)}</span> <span class="log-src">${escHtml(l.source)}:</span> ${escHtml(l.message)}</div>`
+      )
+      .join('');
+  }
+
+  // ==================== VIEW 4: PARÂMETROS (106 ITENS) ====================
+  function renderParamsView() {
+    const all = window.SRT_DATA.getAll();
+    const categories = ['Todos', ...new Set(all.map((p) => p.category))];
+
+    $('#param-categories').innerHTML = categories
+      .map((cat) => {
+        const count = cat === 'Todos' ? all.length : all.filter((p) => p.category === cat).length;
+        return `<button class="cat-chip ${activeParamCategory === cat ? 'active' : ''}" data-cat="${escHtml(cat)}">${escHtml(cat)} (${count})</button>`;
+      })
+      .join('');
+
+    $$('.cat-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeParamCategory = btn.dataset.cat;
+        renderParamsView();
+      });
+    });
+
+    const filtered = all.filter((p) => {
+      if (activeParamCategory !== 'Todos' && p.category !== activeParamCategory) return false;
+      if (onlyModifiedParams && !window.SRT_DATA.isModified(p.name)) return false;
+      if (paramSearch) {
+        const q = paramSearch.toLowerCase();
+        const hay = `${p.codInt} ${p.name} ${p.value} ${p.description} ${p.category}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    $('#params-count-info').textContent = `Exibindo ${filtered.length} de ${all.length} parâmetros da operadora`;
+
+    $('#params-tbody').innerHTML = filtered
+      .map((p) => {
+        const modified = window.SRT_DATA.isModified(p.name);
+        const displayVal = p.type === 'secret' && !revealSecrets ? '••••••••••••' : p.value;
+        return `
+          <tr class="${modified ? 'row-modified' : ''}">
+            <td class="mono">${p.codInt}</td>
+            <td>
+              <div class="param-name">${escHtml(p.name)}</div>
+              <span class="cat-badge">${escHtml(p.category)}</span>
+              ${modified ? '<span class="pill pill-warn">Editado</span>' : ''}
+            </td>
+            <td>
+              <div class="param-edit-wrap">
+                <input class="param-input mono" data-pname="${escHtml(p.name)}" type="text" value="${escHtml(displayVal)}" ${p.type === 'secret' && !revealSecrets ? 'disabled title="Ative Revelar Chaves para editar"' : ''} />
+                ${p.unit ? `<span class="unit-tag">${escHtml(p.unit)}</span>` : ''}
+              </div>
+            </td>
+            <td class="desc-cell">${p.description ? escHtml(p.description) : '<span class="muted">—</span>'}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    $$('.param-input').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const name = inp.dataset.pname;
+        window.SRT_DATA.set(name, inp.value);
+        showToast(`Parâmetro ${name} atualizado para "${inp.value}"`, 'success');
+        renderHeaderMeta();
+        renderParamsView();
+      });
+    });
+  }
+
+  // ==================== VIEW 5: SEGURANÇA & INTEGRAÇÕES ====================
+  function renderSecurityView() {
+    const keys = window.SRT_DATA.getAll().filter((p) => p.category === 'Chaves Google Maps');
+    $('#gmaps-keys-tbody').innerHTML = keys
+      .map((k) => {
+        const val = revealSecrets ? k.value : `${k.value.slice(0, 8)}••••••••••`;
+        return `
+          <tr>
+            <td class="mono">${k.codInt}</td>
+            <td class="mono">${escHtml(k.name)}</td>
+            <td class="mono">${escHtml(val)}</td>
+            <td class="mono">${k.description ? (revealSecrets ? escHtml(k.description) : 'ABQI•••••• (chave completa oculta)') : '—'}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    $('#sec-username').textContent = window.SRT_DATA.get('admin_username');
+    $('#sec-hash').textContent = revealSecrets
+      ? window.SRT_DATA.get('admin_password')
+      : 'c89ed94cb8c3••••••••••••••8255ea (SHA-1)';
+    $('#sec-umoe').textContent = window.SRT_DATA.get('URL_UMOE');
+    $('#sec-servername').textContent = window.SRT_DATA.get('ServerName');
+  }
+
+  async function sha1Hex(text) {
+    const enc = new TextEncoder().encode(text);
+    const buf = await crypto.subtle.digest('SHA-1', enc);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  // ==================== INICIALIZAÇÃO ====================
+  function init() {
+    // Tema
+    const savedTheme = localStorage.getItem('srt_theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    $('#btn-theme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('srt_theme', next);
+      const styleSel = $('#map-style-select');
+      if (styleSel && styleSel.value !== 'satellite') {
+        const isHere = styleSel.value.startsWith('traffic_here');
+        styleSel.value = isHere ? (next === 'dark' ? 'traffic_here_night' : 'traffic_here') : (next === 'dark' ? 'dark' : 'voyager');
+        window.SRT_MAP.setTileStyle(styleSel.value);
+      }
+    });
+
+    // Minimizar / Maximizar painel lateral azul e lista do mapa
+    const appShell = $('#app-shell');
+    const toggleSidebarBtn = $('#btn-toggle-sidebar');
+    if (localStorage.getItem('srt_sidebar_collapsed') === '1') {
+      appShell.classList.add('sidebar-collapsed');
+      toggleSidebarBtn.innerHTML = '&#187;';
+    }
+    toggleSidebarBtn.addEventListener('click', () => {
+      const collapsed = appShell.classList.toggle('sidebar-collapsed');
+      toggleSidebarBtn.innerHTML = collapsed ? '&#187;' : '&#171;';
+      try { localStorage.setItem('srt_sidebar_collapsed', collapsed ? '1' : '0'); } catch (e) {}
+      window.SRT_MAP.invalidate();
+    });
+
+    const viewMapa = $('#view-mapa');
+    const toggleListBtn = $('#btn-toggle-maplist');
+    toggleListBtn.addEventListener('click', () => {
+      const collapsed = viewMapa.classList.toggle('list-collapsed');
+      toggleListBtn.textContent = collapsed ? 'Maximizar Lista' : 'Minimizar Lista';
+      window.SRT_MAP.invalidate();
+    });
+
+    // Navegação
+    $$('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Controles do mapa
+    window.SRT_MAP.init('srt-map-canvas', onSelectVehicle);
+    $('#map-filter').addEventListener('change', (e) => {
+      window.SRT_MAP.setFilter(e.target.value, onSelectVehicle);
+      renderMapSidebar();
+    });
+    $('#map-search').addEventListener('input', (e) => {
+      window.SRT_MAP.setSearch(e.target.value, onSelectVehicle);
+      renderMapSidebar();
+    });
+    $('#map-style-select').addEventListener('change', (e) => {
+      window.SRT_MAP.setTileStyle(e.target.value);
+    });
+    $('#btn-fit-all').addEventListener('click', () => {
+      window.SRT_MAP.fitAll();
+      showToast('Mapa ajustado para todos os 26 veículos (Guarulhos ↔ Jundiaí)', 'info');
+    });
+    $('#btn-recenter').addEventListener('click', () => {
+      window.SRT_MAP.recenter();
+      showToast('Mapa centralizado na Garagem SRT (-23.4878, -46.5010)', 'info');
+    });
+    $('#chk-routes').addEventListener('change', (e) => window.SRT_MAP.toggleRoutes(e.target.checked));
+    $('#chk-stops')?.addEventListener('change', (e) => window.SRT_MAP.toggleStops(e.target.checked));
+    $('#chk-fences').addEventListener('change', (e) => window.SRT_MAP.toggleGeofences(e.target.checked));
+
+    // ==================== MODO REPLAY HISTÓRICO ====================
+    const btnReplayMode = $('#btn-replay-mode');
+    const replayBar = $('#replay-control-bar');
+    const replaySelectVeh = $('#replay-select-vehicle');
+    const replayRange = $('#replay-range');
+    const replayBtnPlay = $('#replay-btn-play');
+    const replayBtnReset = $('#replay-btn-reset');
+    const replayBtnPrev = $('#replay-btn-prev');
+    const replayBtnNext = $('#replay-btn-next');
+    const replayBtnExit = $('#replay-btn-exit');
+    const replayVehTitle = $('#replay-veh-title');
+    const replayTimeLabel = $('#replay-time-label');
+    const replayTelemetryBadge = $('#replay-telemetry-badge');
+    const replayPeriodBadge = $('#replay-period-badge');
+    const replayStartTimeEl = $('#replay-start-time');
+    const replayEndTimeEl = $('#replay-end-time');
+    const replayProgressPctEl = $('#replay-progress-pct');
+    const replayInputDate = $('#replay-input-date');
+    const replayBtnToday = $('#replay-btn-today');
+    const replayBtnYesterday = $('#replay-btn-yesterday');
+    const replaySpeedBtns = $$('.replay-speed-btn');
+
+    let replayTimer = null;
+    let replayPlaying = false;
+    let replaySpeed = 1;
+    let currentReplayTrack = [];
+    let currentReplayIndex = 0;
+    let currentReplayVeh = null;
+    let currentReplayRoute = null;
+    let currentReplayDate = new Date().toISOString().slice(0, 10);
+
+    if (replayInputDate) {
+      replayInputDate.value = currentReplayDate;
+    }
+
+    function populateReplayVehicles() {
+      const allVeh = window.SRT_SIM.getVehicles();
+      replaySelectVeh.innerHTML = allVeh
+        .map(
+          (v) =>
+            `<option value="${escHtml(v.id)}">Carro ${escHtml(v.prefix)} (${escHtml(v.cliente || 'Sem viagem')})</option>`
+        )
+        .join('');
+    }
+
+    function initVehicleReplay(v, selectedDate) {
+      if (!v) return;
+      if (replayPlaying) {
+        clearInterval(replayTimer);
+        replayPlaying = false;
+        replayBtnPlay.textContent = 'Play';
+      }
+      // Limpa visualização anterior e garante novo início limpo para o carro selecionado
+      window.SRT_MAP.clearReplayTrack();
+
+      currentReplayVeh = v;
+      currentReplayRoute = null;
+      if (selectedDate) currentReplayDate = selectedDate;
+      if (replayInputDate) replayInputDate.value = currentReplayDate;
+
+      const dateLabel = currentReplayDate === window.SRT_SIM.getTodayIso()
+        ? 'Hoje'
+        : currentReplayDate === window.SRT_SIM.getYesterdayIso()
+          ? 'Ontem'
+          : currentReplayDate;
+
+      replayVehTitle.textContent = `Carro ${v.prefix} · ${v.cliente || 'Operação SRT'} (${dateLabel})`;
+
+      // 1. Verificar se temos histórico registrado salvo na memória para este veículo nesta data
+      const recordedHistory = window.SRT_SIM.getVehicleHistoryByDate(v.prefix || v.carro, currentReplayDate);
+
+      let track = [];
+      if (recordedHistory && recordedHistory.length > 2) {
+        track = recordedHistory.map((pt, i) => ({
+          lat: pt.lat,
+          lng: pt.lng,
+          speed: pt.speed || 0,
+          time: pt.time || `0${7 + Math.floor(i / 10)}:00:00`
+        }));
+      } else {
+        // Encontrar a rota oficial cadastrada da linha dele
+        let matchingRoute = null;
+        if (v.linha) {
+          const linName = v.linha.toLowerCase().replace(/[^a-z0-9]/g, '');
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => {
+            const rName = r.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+            return rName.includes(linName) || linName.includes(rName);
+          });
+        }
+
+        if (!matchingRoute && (v.prefix === '773' || v.carro === '773')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota f'));
+        } else if (!matchingRoute && (v.prefix === '777' || v.carro === '777')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota f'));
+        } else if (!matchingRoute && (v.prefix === '8670' || v.carro === '8670')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota b'));
+        } else if (!matchingRoute && (v.prefix === '9170' || v.carro === '9170')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota b1'));
+        } else if (!matchingRoute && (v.prefix === '909' || v.carro === '909')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota a'));
+        } else if (!matchingRoute && (v.prefix === '907' || v.carro === '907')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota d'));
+        } else if (!matchingRoute && (v.prefix === '205' || v.carro === '205')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('rota e'));
+        } else if (!matchingRoute && (v.prefix === '555' || v.carro === '555')) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.name.toLowerCase().includes('termaco'));
+        }
+
+        if (!matchingRoute && v.cliente) {
+          matchingRoute = window.SRT_SIM.ROUTES.find(r => r.cliente === v.cliente || r.code === v.cliente);
+        }
+
+        currentReplayRoute = matchingRoute;
+
+        if (matchingRoute && matchingRoute.waypoints.length > 2) {
+          track = matchingRoute.waypoints.map((pt, i) => {
+            const pct = i / (matchingRoute.waypoints.length - 1);
+            const mins = Math.floor(pct * 65);
+            const hh = String(6 + Math.floor(mins / 60)).padStart(2, '0');
+            const mm = String(mins % 60).padStart(2, '0');
+            const ss = String(Math.floor((pct * 3900) % 60)).padStart(2, '0');
+            return {
+              lat: pt[0],
+              lng: pt[1],
+              speed: i === 0 || i === matchingRoute.waypoints.length - 1 ? 0 : Math.round(38 + Math.sin(i * 0.2) * 20),
+              time: `${hh}:${mm}:${ss}`
+            };
+          });
+        } else if (Array.isArray(v.history) && v.history.length > 2) {
+          track = v.history.map((pt, i) => ({
+            lat: pt[0],
+            lng: pt[1],
+            speed: Math.max(15, v.speed + Math.round(Math.sin(i) * 12)),
+            time: `07:${String(20 + i).padStart(2, '0')}:00`
+          }));
+        } else {
+          const defaultRoute = window.SRT_SIM.ROUTES[0];
+          const basePts = defaultRoute ? defaultRoute.waypoints : [[v.lat, v.lng], [-23.487783, -46.501020]];
+          track = basePts.map((pt, i) => ({
+            lat: pt[0],
+            lng: pt[1],
+            speed: 40,
+            time: `06:${String(10 + i).padStart(2, '0')}:00`
+          }));
+        }
+      }
+
+      currentReplayTrack = track;
+      replayRange.max = track.length - 1;
+
+      // Atualizar indicadores de Horário Inicial e Final
+      const startTime = track[0]?.time || '05:00:00';
+      const endTime = track[track.length - 1]?.time || '06:45:00';
+      if (replayPeriodBadge) replayPeriodBadge.textContent = `${startTime} → ${endTime}`;
+      if (replayStartTimeEl) replayStartTimeEl.textContent = `Início: ${startTime}`;
+      if (replayEndTimeEl) replayEndTimeEl.textContent = `Fim: ${endTime}`;
+      
+      // JÁ DEIXA A ROTA 100% PRONTA E O BALÃO COM O CARRO ESCOLHIDO!
+      currentReplayIndex = track.length - 1;
+      updateReplayFrame(currentReplayIndex, true);
+
+      // Consulta complementar na nuvem ao Neon Postgres (se conectado na Vercel)
+      fetch(`/api/telemetry?carro=${encodeURIComponent(v.prefix || v.carro)}&date=${encodeURIComponent(currentReplayDate)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.ok && Array.isArray(data.points) && data.points.length > 2) {
+            currentReplayTrack = data.points.map((pt) => ({
+              lat: Number(pt.lat),
+              lng: Number(pt.lng),
+              speed: Number(pt.speed || 0),
+              time: pt.time || '00:00:00'
+            }));
+            replayRange.max = currentReplayTrack.length - 1;
+            const cloudStart = currentReplayTrack[0]?.time || '05:00:00';
+            const cloudEnd = currentReplayTrack[currentReplayTrack.length - 1]?.time || '06:45:00';
+            if (replayPeriodBadge) replayPeriodBadge.textContent = `${cloudStart} → ${cloudEnd} (Neon Cloud)`;
+            if (replayStartTimeEl) replayStartTimeEl.textContent = `Início: ${cloudStart}`;
+            if (replayEndTimeEl) replayEndTimeEl.textContent = `Fim: ${cloudEnd}`;
+            currentReplayIndex = currentReplayTrack.length - 1;
+            updateReplayFrame(currentReplayIndex, true);
+          }
+        })
+        .catch(() => {});
+    }
+
+    function updateReplayFrame(idx, isInitial) {
+      if (!currentReplayTrack || !currentReplayTrack.length) return;
+      currentReplayIndex = Math.max(0, Math.min(idx, currentReplayTrack.length - 1));
+      replayRange.value = currentReplayIndex;
+
+      const pt = currentReplayTrack[currentReplayIndex];
+      const traversed = currentReplayTrack.slice(0, currentReplayIndex + 1).map((p) => [p.lat, p.lng]);
+
+      // Calcular KM percorrido até aqui
+      let kmPercorrido = 0;
+      for (let i = 0; i < traversed.length - 1; i++) {
+        const dLat = ((traversed[i + 1][0] - traversed[i][0]) * Math.PI) / 180;
+        const dLon = ((traversed[i + 1][1] - traversed[i][1]) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((traversed[i][0] * Math.PI) / 180) *
+            Math.cos((traversed[i + 1][0] * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        kmPercorrido += 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      const totalKm = currentReplayRoute?.kmTotal || kmPercorrido;
+      const pct = Math.round((currentReplayIndex / Math.max(1, currentReplayTrack.length - 1)) * 100);
+
+      replayTimeLabel.textContent = `Atual: ${pt.time}`;
+      if (replayProgressPctEl) replayProgressPctEl.textContent = `${pct}% percorrido`;
+      replayTelemetryBadge.textContent = `Vel: ${pt.speed} km/h · KM Percorrido: ${kmPercorrido.toFixed(1)} km`;
+
+      window.SRT_MAP.showReplayTrack(
+        currentReplayTrack.map((p) => [p.lat, p.lng]),
+        [pt.lat, pt.lng],
+        `Carro ${currentReplayVeh.prefix} (${pt.speed} km/h)`,
+        isInitial === true
+      );
+    }
+
+    function toggleReplayPlay() {
+      if (replayPlaying) {
+        clearInterval(replayTimer);
+        replayPlaying = false;
+        replayBtnPlay.textContent = 'Play';
+      } else {
+        if (currentReplayIndex >= currentReplayTrack.length - 1) {
+          currentReplayIndex = 0;
+        }
+        replayPlaying = true;
+        replayBtnPlay.textContent = 'Pausar';
+        const interval = Math.max(60, Math.round(350 / replaySpeed));
+        replayTimer = setInterval(() => {
+          if (currentReplayIndex >= currentReplayTrack.length - 1) {
+            clearInterval(replayTimer);
+            replayPlaying = false;
+            replayBtnPlay.textContent = 'Play';
+            return;
+          }
+          currentReplayIndex++;
+          updateReplayFrame(currentReplayIndex);
+        }, interval);
+      }
+    }
+
+    btnReplayMode?.addEventListener('click', () => {
+      populateReplayVehicles();
+      replayBar.classList.remove('hidden');
+      const curVeh = selectedVehicleId
+        ? window.SRT_SIM.getVehicles().find((v) => v.id === selectedVehicleId)
+        : window.SRT_SIM.getVehicles()[0];
+      if (curVeh) {
+        replaySelectVeh.value = curVeh.id;
+        initVehicleReplay(curVeh);
+      }
+      showToast('Modo Replay Ativado. Use a barra para avançar ou pausar.', 'info');
+    });
+
+    replaySelectVeh?.addEventListener('change', (e) => {
+      const v = window.SRT_SIM.getVehicles().find((item) => item.id === e.target.value);
+      if (v) initVehicleReplay(v, currentReplayDate);
+    });
+
+    replayInputDate?.addEventListener('change', (e) => {
+      currentReplayDate = e.target.value;
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh, currentReplayDate);
+      showToast(`Carregando histórico de ${currentReplayDate}`, 'info');
+    });
+
+    replayBtnToday?.addEventListener('click', () => {
+      currentReplayDate = window.SRT_SIM.getTodayIso();
+      if (replayInputDate) replayInputDate.value = currentReplayDate;
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh, currentReplayDate);
+      showToast('Replay de Hoje selecionado', 'info');
+    });
+
+    replayBtnYesterday?.addEventListener('click', () => {
+      currentReplayDate = window.SRT_SIM.getYesterdayIso();
+      if (replayInputDate) replayInputDate.value = currentReplayDate;
+      if (currentReplayVeh) initVehicleReplay(currentReplayVeh, currentReplayDate);
+      showToast('Replay de Ontem selecionado', 'info');
+    });
+
+    replayRange?.addEventListener('input', (e) => {
+      if (replayPlaying) toggleReplayPlay();
+      updateReplayFrame(parseInt(e.target.value, 10));
+    });
+
+    replayBtnPlay?.addEventListener('click', toggleReplayPlay);
+
+    replayBtnReset?.addEventListener('click', () => {
+      if (replayPlaying) toggleReplayPlay();
+      updateReplayFrame(0);
+    });
+
+    replayBtnPrev?.addEventListener('click', () => {
+      if (replayPlaying) toggleReplayPlay();
+      const step = Math.max(1, Math.round((currentReplayTrack.length - 1) / 8));
+      updateReplayFrame(Math.max(0, currentReplayIndex - step));
+    });
+
+    replayBtnNext?.addEventListener('click', () => {
+      if (replayPlaying) toggleReplayPlay();
+      const step = Math.max(1, Math.round((currentReplayTrack.length - 1) / 8));
+      updateReplayFrame(Math.min(currentReplayTrack.length - 1, currentReplayIndex + step));
+    });
+
+    replayBtnExit?.addEventListener('click', () => {
+      if (replayPlaying) toggleReplayPlay();
+      replayBar.classList.add('hidden');
+      window.SRT_MAP.clearReplayTrack();
+      window.SRT_MAP.updateVehicles(onSelectVehicle);
+      showToast('Modo Replay encerrado. Voltando ao Tempo Real.', 'info');
+    });
+
+    replaySpeedBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        replaySpeedBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        replaySpeed = parseFloat(btn.dataset.speed) || 1;
+        if (replayPlaying) {
+          toggleReplayPlay();
+          toggleReplayPlay();
+        }
+      });
+    });
+
+    // Upload de KML / Rotas
+    const btnUploadKml = $('#btn-upload-kml');
+    const panelUploadKml = $('#kml-upload-panel');
+    const closeUploadKml = $('#kml-upload-close');
+    const dropZoneKml = $('#drop-zone-kml');
+    const inputKmlFile = $('#input-kml-file');
+    const btnApplyKml = $('#btn-apply-kml');
+    const btnResetKml = $('#btn-reset-kml');
+    const infoUploadKml = $('#kml-upload-info');
+    let parsedKmlData = null;
+
+    btnUploadKml?.addEventListener('click', () => {
+      panelUploadKml.classList.toggle('hidden');
+    });
+    closeUploadKml?.addEventListener('click', () => {
+      panelUploadKml.classList.add('hidden');
+    });
+
+    dropZoneKml?.addEventListener('click', () => inputKmlFile.click());
+
+    ['dragover', 'dragenter'].forEach((evt) => {
+      dropZoneKml?.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZoneKml.style.borderColor = 'var(--primary)';
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropZoneKml?.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZoneKml.style.borderColor = 'var(--border)';
+      });
+    });
+
+    dropZoneKml?.addEventListener('drop', (e) => {
+      const file = e.dataTransfer.files[0];
+      if (file) handleKmlFile(file);
+    });
+
+    inputKmlFile?.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) handleKmlFile(file);
+    });
+
+    function calcHaversineKm(pts) {
+      let tot = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const lat1 = pts[i][0], lon1 = pts[i][1];
+        const lat2 = pts[i + 1][0], lon2 = pts[i + 1][1];
+        const R = 6371;
+        const dLat = ((lat2 - lat1) * Math.PI) / 180;
+        const dLon = ((lon2 - lon1) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((lat1 * Math.PI) / 180) *
+            Math.cos((lat2 * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        tot += R * c;
+      }
+      return Math.round(tot * 100) / 100;
+    }
+
+    function handleKmlFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const xmlText = e.target.result;
+        try {
+          const parser = new DOMParser();
+          const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+          const placemarks = Array.from(xmlDoc.querySelectorAll('Placemark'));
+
+          const routes = [];
+          const stops = [];
+          let rIdx = 1;
+
+          placemarks.forEach((pm) => {
+            const name = pm.querySelector('name')?.textContent?.trim() || '';
+            const desc = pm.querySelector('description')?.textContent?.trim() || '';
+            const pt = pm.querySelector('Point coordinates');
+            const ls = pm.querySelector('LineString coordinates');
+
+            if (pt) {
+              const coords = pt.textContent.trim().split(',');
+              if (coords.length >= 2) {
+                stops.push({
+                  name,
+                  desc,
+                  lat: parseFloat(coords[1]),
+                  lng: parseFloat(coords[0]),
+                  type: desc.toLowerCase().includes('terminal') ? 'terminal' : 'parada'
+                });
+              }
+            }
+
+            if (ls) {
+              const pts = [];
+              ls.textContent.trim().split(/\s+/).forEach((pair) => {
+                const c = pair.split(',');
+                if (c.length >= 2) {
+                  pts.append ? null : pts.push([parseFloat(c[1]), parseFloat(c[0])]);
+                }
+              });
+              if (pts.length > 1) {
+                const km = calcHaversineKm(pts);
+                const nlow = `${name} ${desc}`.toLowerCase();
+                let cli = 'OUTROS';
+                let col = '#64748b';
+
+                if (nlow.includes('hsv') || nlow.includes('rota a') || nlow.includes('rota b') || nlow.includes('rota c') || nlow.includes('rota d') || nlow.includes('rota e') || nlow.includes('rota f')) {
+                  cli = 'HSV'; col = '#0284c7';
+                } else if (nlow.includes('kemel') || nlow.includes('são miguel') || nlow.includes('o.i') || nlow.includes('oi')) {
+                  cli = 'OI'; col = '#f59e0b';
+                } else if (nlow.includes('gopouva') || nlow.includes('primavera') || nlow.includes('brasilandia') || nlow.includes('domingos') || nlow.includes('minibea') || nlow.includes('minebea')) {
+                  cli = 'MIN'; col = '#ec4899';
+                } else if (nlow.includes('termaco') || nlow.includes('glp') || nlow.includes('pimentas') || nlow.includes('taboão') || nlow.includes('cumbica') || nlow.includes('satelite')) {
+                  cli = 'TERM'; col = '#8b5cf6';
+                } else if (nlow.includes('carmela') || nlow.includes('augusta') || nlow.includes('nações') || nlow.includes('piratininga') || nlow.includes('dumont') || nlow.includes('dutra') || nlow.includes('mundial')) {
+                  cli = 'MUN'; col = '#10b981';
+                }
+
+                routes.push({
+                  id: `KML-ROTA-${rIdx++}`,
+                  code: cli,
+                  name,
+                  desc,
+                  cliente: cli,
+                  color: col,
+                  kmTotal: km,
+                  waypoints: pts
+                });
+              }
+            }
+          });
+
+          parsedKmlData = { routes, stops, fileName: file.name };
+          infoUploadKml.style.display = 'block';
+          infoUploadKml.innerHTML = `
+            <div style="padding:6px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--border);">
+              <span class="pill pill-ok">Lido: ${escHtml(file.name)}</span><br>
+              <strong>${routes.length}</strong> rotas identificadas com curvas e KM.<br>
+              <strong>${stops.length}</strong> pontos de parada encontrados.
+            </div>
+          `;
+          btnApplyKml.disabled = false;
+        } catch (err) {
+          infoUploadKml.style.display = 'block';
+          infoUploadKml.innerHTML = `<span class="pill pill-danger">Erro ao processar arquivo: ${escHtml(err.message)}</span>`;
+          btnApplyKml.disabled = true;
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    btnApplyKml?.addEventListener('click', () => {
+      if (!parsedKmlData) return;
+      window.SRT_SIM.setCustomKmlData(parsedKmlData.routes, parsedKmlData.stops);
+      window.SRT_MAP.refreshOverlays();
+      panelUploadKml.classList.add('hidden');
+      showToast(`${parsedKmlData.routes.length} rotas e KMs aplicados no mapa!`, 'success');
+      btnApplyKml.disabled = true;
+    });
+
+    btnResetKml?.addEventListener('click', () => {
+      window.SRT_SIM.resetCustomKmlData();
+      window.SRT_MAP.refreshOverlays();
+      panelUploadKml.classList.add('hidden');
+      infoUploadKml.style.display = 'none';
+      parsedKmlData = null;
+      showToast('Rotas restauradas para a base oficial!', 'info');
+    });
+
+    $('#btn-auttran-connect').addEventListener('click', () => {
+      $('#auttran-live-panel').classList.toggle('hidden');
+    });
+    $('#auttran-panel-close').addEventListener('click', () => {
+      $('#auttran-live-panel').classList.add('hidden');
+    });
+    $('#auttran-connect-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusBox = $('#auttran-connect-status');
+      statusBox.textContent = 'Conectando ao Auttran...';
+      try {
+        const res = await window.SRT_SIM.configureAuttran({
+          enabled: true,
+          sid: $('#auttran-sid').value.trim(),
+          username: $('#auttran-username').value.trim(),
+          userid: $('#auttran-userid').value.trim(),
+          cookie: $('#auttran-cookie').value.trim(),
+          city: window.SRT_DATA.get('CITY_CODE') || 'SANTARITATURISMO'
+        });
+        if (res.ok) {
+          statusBox.innerHTML = `<span class="pill pill-ok">Conectado! ${res.lastTotal} veículos recebidos às ${res.lastSync}</span>`;
+          showToast(`Auttran Ao Vivo ativado (${res.lastTotal} veículos)!`, 'success');
+          window.SRT_MAP.fitAll();
+        } else {
+          statusBox.innerHTML = `<span class="pill pill-danger">${escHtml(res.lastError || 'Erro ao conectar (verifique sid/Cookie)')}</span>`;
+        }
+      } catch (err) {
+        statusBox.innerHTML = '<span class="pill pill-danger">Reinicie o serve.ps1 no terminal para ativar a ponte Auttran.</span>';
+      }
+    });
+    $('#btn-auttran-stop').addEventListener('click', async () => {
+      try {
+        await window.SRT_SIM.configureAuttran({ enabled: false });
+        $('#auttran-connect-status').innerHTML = '<span class="pill pill-muted">Sincronização pausada.</span>';
+        showToast('Sincronização Auttran pausada', 'info');
+      } catch (e) {}
+    });
+
+    // Controles de Telemetria ao Vivo (HTTP / TCP / Sync Auttran)
+    $('#live-test-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const imei = $('#live-test-imei').value;
+      const lat = Number($('#live-test-lat').value.replace(',', '.'));
+      const lon = Number($('#live-test-lon').value.replace(',', '.'));
+      const speed = Number($('#live-test-speed').value);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        showToast('Latitude/Longitude inválidas', 'info');
+        return;
+      }
+      await window.SRT_SIM.sendTelemetryPacket({ imei, lat, lon, speed, ignicao: 1, motor: 1, cnx: 1, gps: 1 });
+      showToast(`Sinal GPS enviado para IMEI ${imei}`, 'success');
+      renderInfraLogs();
+    });
+
+    $('#btn-sync-auttran').addEventListener('click', () => {
+      const text = $('#auttran-paste-box').value;
+      const count = window.SRT_SIM.syncFromAuttranText(text);
+      if (count > 0) {
+        showToast(`${count} veículo(s) sincronizado(s) pelo IMEI!`, 'success');
+        $('#auttran-paste-box').value = '';
+        renderInfraLogs();
+      } else {
+        showToast('Nenhum IMEI (15 dígitos) + Lat/Lon encontrado no texto colado', 'info');
+      }
+    });
+
+    // Controles da aba Parâmetros
+    $('#param-search').addEventListener('input', (e) => {
+      paramSearch = e.target.value;
+      renderParamsView();
+    });
+    $('#chk-only-modified').addEventListener('change', (e) => {
+      onlyModifiedParams = e.target.checked;
+      renderParamsView();
+    });
+    $('#chk-reveal-secrets').addEventListener('change', (e) => {
+      revealSecrets = e.target.checked;
+      renderParamsView();
+      if (activeTab === 'seguranca') renderSecurityView();
+    });
+    $('#btn-reset-params').addEventListener('click', () => {
+      if (confirm('Restaurar todos os 106 parâmetros para os valores originais do PDF?')) {
+        window.SRT_DATA.resetAll();
+        showToast('Parâmetros restaurados para os valores originais do PDF', 'info');
+        renderHeaderMeta();
+        renderParamsView();
+      }
+    });
+    $('#btn-export-json').addEventListener('click', () =>
+      downloadFile('srt-operadora-params.json', window.SRT_DATA.exportJSON(), 'application/json')
+    );
+    $('#btn-export-csv').addEventListener('click', () =>
+      downloadFile('srt-operadora-params.csv', window.SRT_DATA.exportCSV(), 'text/csv;charset=utf-8')
+    );
+    $('#btn-export-sql').addEventListener('click', () =>
+      downloadFile('srt-operadora-params.sql', window.SRT_DATA.exportSQL(), 'text/plain;charset=utf-8')
+    );
+
+    // Validador SHA-1 na aba Segurança
+    $('#btn-toggle-sec-reveal').addEventListener('click', () => {
+      revealSecrets = !revealSecrets;
+      $('#chk-reveal-secrets').checked = revealSecrets;
+      renderSecurityView();
+    });
+    $('#sha1-test-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = $('#auth-user-inp').value.trim();
+      const pass = $('#auth-pass-inp').value;
+      const resultEl = $('#auth-test-result');
+      if (!window.crypto?.subtle) {
+        resultEl.innerHTML = '<span class="pill pill-warn">WebCrypto SHA-1 requer contexto HTTPS ou localhost</span>';
+        return;
+      }
+      const hash = await sha1Hex(pass);
+      const valid = user === window.SRT_DATA.get('admin_username') && hash === window.SRT_DATA.get('admin_password');
+      resultEl.innerHTML = valid
+        ? `<span class="pill pill-ok">Autenticado com sucesso! SHA-1 confere (${hash.slice(0, 12)}...)</span>`
+        : `<span class="pill pill-danger">Credenciais inválidas (SHA-1 calculado: ${hash.slice(0, 16)}...)</span>`;
+    });
+
+    // Eventos de tick da simulação e mudança de parâmetros
+    window.addEventListener('srt:sim-tick', () => {
+      renderHeaderMeta();
+      if (activeTab === 'mapa') {
+        window.SRT_MAP.updateVehicles(onSelectVehicle);
+        renderMapSidebar();
+      } else if (activeTab === 'infra') {
+        renderInfraLogs();
+      }
+    });
+
+    window.addEventListener('srt:params-changed', () => {
+      renderHeaderMeta();
+      window.SRT_MAP.updateVehicles(onSelectVehicle);
+      if (activeTab === 'mapa') renderMapSidebar();
+    });
+
+    renderHeaderMeta();
+    renderMapSidebar();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+

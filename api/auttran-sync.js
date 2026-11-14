@@ -1,0 +1,147 @@
+/**
+ * Vercel Serverless Function — Ponte somente leitura para Auttran (statcarmoto.php?f=read)
+ * Funciona sem dependências externas (Node.js 18+ nativo na Vercel).
+ */
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST' && req.method !== 'GET') {
+    return res.status(405).json({ ok: false, lastError: 'Método não permitido' });
+  }
+
+  let body = {};
+  if (req.method === 'POST') {
+    if (typeof req.body === 'string') {
+      try { body = JSON.parse(req.body); } catch { body = {}; }
+    } else if (req.body && typeof req.body === 'object') {
+      body = req.body;
+    }
+  }
+
+  const sid = String(body.sid || process.env.AUTTRAN_SID || '').trim();
+  const username = String(body.username || process.env.AUTTRAN_USERNAME || 'David.santos').trim();
+  const userid = String(body.userid || process.env.AUTTRAN_USERID || '8').trim();
+  const city = String(body.city || process.env.AUTTRAN_CITY || 'SANTARITATURISMO').trim();
+  const customCookie = String(body.cookie || process.env.AUTTRAN_COOKIE || '').trim();
+
+  if (!sid) {
+    return res.status(200).json({
+      ok: false,
+      hasEnvSid: Boolean(process.env.AUTTRAN_SID),
+      lastError: 'Informe o sid no painel ou configure AUTTRAN_SID na Vercel.'
+    });
+  }
+
+  try {
+    const dc = Date.now();
+    const url = `https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=read&_dc=${dc}`;
+    const form = new URLSearchParams({
+      op: 'statcarmotomypost',
+      sid,
+      city,
+      userid,
+      username,
+      page: '1',
+      start: '0',
+      limit: '100'
+    });
+
+    const cookieHeader = customCookie
+      ? (customCookie.includes('ICS') ? customCookie : `ICS${city}=${sid}; ${customCookie}`)
+      : `ICS${city}=${sid}`;
+
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'Accept': '*/*',
+        'Origin': 'https://santaritaturismo.auttran.com',
+        'Referer': 'https://santaritaturismo.auttran.com/',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Cookie': cookieHeader
+      },
+      body: form.toString()
+    });
+
+    const text = await upstream.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return res.status(502).json({ ok: false, lastError: 'Resposta inválida do Auttran' });
+    }
+
+    if (!data.success || !Array.isArray(data.data)) {
+      return res.status(200).json({
+        ok: false,
+        lastError: data.message || 'Sessão inválida ou expirada no Auttran'
+      });
+    }
+
+    const toNum = (v, fb = 0) => {
+      const n = Number(String(v ?? '').replace(',', '.'));
+      return Number.isFinite(n) ? n : fb;
+    };
+
+    const nowTime = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour12: false });
+    const updates = data.data
+      .filter((r) => r.imei && r.lat && r.lon)
+      .map((r) => ({
+        imei: String(r.imei),
+        idveic: String(r.idveic || ''),
+        carro: String(r.frota || ''),
+        lat: toNum(r.lat),
+        lon: toNum(r.lon),
+        speed: toNum(r.veloc, 0),
+        ignicao: toNum(r.IGN, 0),
+        motor: toNum(r.MOTOR, 0),
+        limpador: toNum(r.LIMPADOR, 0),
+        porta: toNum(r.PORTA, 0),
+        sats: toNum(r.sats, 0),
+        hdop: toNum(r.hdop, 0.7),
+        odometro: Math.round(toNum(r.odokm, 0)),
+        cnx: toNum(r.logged, 0),
+        gps: toNum(r.gps, 0),
+        soq: toNum(r.sock_in_use, 1),
+        avl: String(r.lcontato || ''),
+        pos: String(r.lpos || ''),
+        cliente: String(r.cliente || ''),
+        linha: String(r.linha || ''),
+        tipo: String(r.viagem || ''),
+        passageiros: toNum(r.qtpassag, 0),
+        capac: toNum(r.capacidade, 0),
+        driver: String(r.lmoto || ''),
+        tstamp: String(r.tstamp || ''),
+        source: 'Auttran Ao Vivo (Vercel)',
+        receivedAt: nowTime
+      }));
+
+    // Gravação automática assíncrona no Neon Postgres se configurado
+    const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    if (dbUrl && updates.length > 0) {
+      try {
+        const { neon } = require('@neondatabase/serverless');
+        const sql = neon(dbUrl);
+        const today = new Date().toISOString().slice(0, 10);
+        Promise.all(
+          updates
+            .filter((u) => u.carro && u.lat && u.lon)
+            .map((u) =>
+              sql`
+                INSERT INTO telemetry_history (carro, lat, lng, speed, ignicao, odometro, date_iso)
+                VALUES (${u.carro}, ${u.lat}, ${u.lon}, ${u.speed}, ${u.ignicao}, ${u.odometro}, ${today})
+              `
+            )
+        ).catch(() => {});
+      } catch (e) {}
+    }
+
+    return res.status(200).json({
+      ok: true,
+      lastSync: nowTime,
+      lastTotal: updates.length,
+      updates
+    });
+  } catch (err) {
+    return res.status(502).json({ ok: false, lastError: err.message });
+  }
+};
+
