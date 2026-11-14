@@ -115,7 +115,9 @@ module.exports = async function handler(req, res) {
       }));
 
     // Gravação automática assíncrona no Neon Postgres se configurado
-    const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    const defaultNeonUrl =
+      'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
+    const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || defaultNeonUrl;
     if (dbUrl && updates.length > 0) {
       try {
         const { neon } = require('@neondatabase/serverless');

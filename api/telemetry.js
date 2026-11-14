@@ -2,11 +2,14 @@
  * Vercel Serverless Function — Telemetria e Histórico GPS no Neon (PostgreSQL)
  * Suporta consulta de histórico para Replay e gravação de pontos.
  */
+const DEFAULT_NEON_URL =
+  'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
+
 let neonClient = null;
 
 function getSql() {
   if (neonClient) return neonClient;
-  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || DEFAULT_NEON_URL;
   if (!dbUrl) return null;
   const { neon } = require('@neondatabase/serverless');
   neonClient = neon(dbUrl);
