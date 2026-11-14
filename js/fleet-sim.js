@@ -499,16 +499,23 @@ window.SRT_SIM = (function () {
 
   const VERCEL_CFG_KEY = 'srt_auttran_web_cfg_v1';
 
+  const DEFAULT_AUTTRAN_SID = '081f3dba8d5fd9fe958ab6010c57aaac';
+
   function loadWebAuttranCfg() {
     try {
       const raw = localStorage.getItem(VERCEL_CFG_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return {
+      sid: DEFAULT_AUTTRAN_SID,
+      username: 'David.santos',
+      userid: '8',
+      city: 'SANTARITATURISMO',
+      enabled: true
+    };
   }
 
-  let backendMode = null; // 'local' | 'vercel'
+  let backendMode = window.location.hostname.includes('vercel.app') ? 'vercel' : null;
 
   async function pollVercelAuttran() {
     const webCfg = loadWebAuttranCfg();
@@ -518,11 +525,19 @@ window.SRT_SIM = (function () {
       window.dispatchEvent(new CustomEvent('srt:sim-tick', { detail: { live: false } }));
       return;
     }
+    const payload = {
+      sid: DEFAULT_AUTTRAN_SID,
+      username: 'David.santos',
+      userid: '8',
+      city: 'SANTARITATURISMO',
+      enabled: true,
+      ...(webCfg || {})
+    };
     try {
       const resp = await fetch('/api/auttran-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(webCfg || {})
+        body: JSON.stringify(payload)
       });
       if (!resp.ok) return;
       const data = await resp.json();
@@ -530,7 +545,7 @@ window.SRT_SIM = (function () {
       liveState.activePorts = ['HTTPS/Vercel'];
       liveState.auttran = {
         enabled: Boolean(data.ok),
-        hasSid: Boolean(webCfg?.sid || data.hasEnvSid || data.ok),
+        hasSid: true,
         lastSync: data.lastSync || '',
         lastError: data.lastError || '',
         lastTotal: data.lastTotal || 0

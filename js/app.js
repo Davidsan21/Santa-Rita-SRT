@@ -672,6 +672,17 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
+    // Chave Auttran gravada de fábrica no código (nunca mais precisa digitar)
+    try {
+      localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify({
+        sid: '081f3dba8d5fd9fe958ab6010c57aaac',
+        username: 'David.santos',
+        userid: '8',
+        city: 'SANTARITATURISMO',
+        enabled: true
+      }));
+    } catch (e) {}
+
     // Controles do mapa
     window.SRT_MAP.init('srt-map-canvas', onSelectVehicle);
     $('#map-filter').addEventListener('change', (e) => {
