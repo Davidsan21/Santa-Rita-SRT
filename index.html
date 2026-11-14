@@ -9,13 +9,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css?v=9" />
+  <link rel="stylesheet" href="css/styles.css?v=10" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="js/params-data.js?v=9" defer></script>
-  <script src="js/kml-routes-data.js?v=9" defer></script>
-  <script src="js/fleet-sim.js?v=9" defer></script>
-  <script src="js/map-view.js?v=9" defer></script>
-  <script src="js/app.js?v=9" defer></script>
+  <script src="js/params-data.js?v=10" defer></script>
+  <script src="js/kml-routes-data.js?v=10" defer></script>
+  <script src="js/fleet-sim.js?v=10" defer></script>
+  <script src="js/map-view.js?v=10" defer></script>
+  <script src="js/app.js?v=10" defer></script>
 </head>
 <body>
   <!-- TELA DE LOGIN / AUTENTICAÇÃO (NEON POSTGRESQL) -->
@@ -63,9 +63,14 @@
       </form>
 
       <div class="login-footer">
-        <div class="login-secure-tag">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#10b981" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>Autenticado via Neon PostgreSQL Cloud</span>
+        <div class="login-author-box">
+          <p class="login-author-text">
+            Este sistema foi criado por <strong style="color:#ffffff;">David dos Santos</strong> com integração da <strong style="color:#38bdf8;">Auttran</strong> para facilitar o monitoramento dos veículos.
+          </p>
+          <div class="login-secure-tag">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#10b981" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Autenticado via Neon PostgreSQL Cloud</span>
+          </div>
         </div>
       </div>
     </div>
@@ -117,11 +122,35 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div>Modo: <strong>FRETADO_MODE = 1</strong></div>
-        <div>Usuário: <strong id="logged-user-name">santarita</strong></div>
-        <div style="display:flex;gap:6px;margin-top:6px;">
-          <button id="btn-theme" class="btn btn-outline btn-xs" style="flex:1;">Tema</button>
-          <button id="btn-logout" class="btn btn-outline btn-xs" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);" title="Sair do Sistema">Sair</button>
+        <!-- Card com a Mensagem do Autor David dos Santos -->
+        <div class="author-credits-card" id="author-credits-card" title="Clique para ver detalhes do autor">
+          <div class="author-credits-top">
+            <span class="author-credits-pill">MENSAGEM DO AUTOR</span>
+          </div>
+          <div class="author-credits-name">David dos Santos</div>
+          <p class="author-credits-text">
+            Este sistema foi criado por <strong>David dos Santos</strong> com dados da <strong>Auttran</strong> para facilitar o monitoramento dos veículos.
+          </p>
+        </div>
+
+        <!-- Botão compacto exibido quando a barra lateral estiver minimizada -->
+        <button id="btn-author-collapsed" class="author-collapsed-btn" title="Mensagem do Autor: David dos Santos (Auttran)">
+          <span class="author-avatar-badge">DS</span>
+        </button>
+
+        <div class="sidebar-meta-row">
+          <span>Usuário: <strong id="logged-user-name">santarita</strong></span>
+          <span class="muted">· Fretado 1</span>
+        </div>
+        <div class="sidebar-footer-actions">
+          <button id="btn-theme" class="btn btn-outline btn-xs" style="flex:1;" title="Alternar Tema">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <span class="sidebar-action-text">Tema</span>
+          </button>
+          <button id="btn-logout" class="btn btn-outline btn-xs btn-sidebar-logout" title="Sair do Sistema">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span class="sidebar-action-text">Sair</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -550,6 +579,32 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- MODAL INFORMATIVO: MENSAGEM DO AUTOR (DAVID DOS SANTOS) -->
+  <div id="author-modal" class="author-modal hidden">
+    <div class="author-modal-card">
+      <div class="author-modal-header">
+        <div class="author-modal-avatar">DS</div>
+        <div style="flex:1;">
+          <h3 style="margin:0;font-size:16px;color:#fff;">David dos Santos</h3>
+          <span class="muted" style="font-size:12px;">Criador &amp; Desenvolvedor do SRT OpsMap</span>
+        </div>
+        <button id="author-modal-close" class="icon-btn" title="Fechar">&times;</button>
+      </div>
+      <div class="author-modal-body">
+        <div class="author-quote-box">
+          <p style="font-size:13.5px;line-height:1.6;color:#f1f5f9;margin:0;">
+            "Este sistema foi criado por <strong>David dos Santos</strong> com dados da <strong>Auttran</strong> para facilitar o monitoramento dos veículos da Santa Rita Turismo em tempo real."
+          </p>
+        </div>
+        <div class="author-modal-tags">
+          <span class="pill pill-ok">Auttran Live API</span>
+          <span class="pill pill-info">Neon Cloud DB</span>
+          <span class="pill pill-muted">Santa Rita Turismo</span>
+        </div>
+      </div>
     </div>
   </div>
 

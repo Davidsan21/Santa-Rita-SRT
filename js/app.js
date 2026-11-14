@@ -764,6 +764,18 @@
     btnLogout?.addEventListener('click', performLogout);
     $('#btn-topbar-logout')?.addEventListener('click', performLogout);
 
+    // Modal com Mensagem do Autor (David dos Santos)
+    const authorModal = $('#author-modal');
+    const openAuthorModal = () => authorModal?.classList.remove('hidden');
+    const closeAuthorModal = () => authorModal?.classList.add('hidden');
+
+    $('#author-credits-card')?.addEventListener('click', openAuthorModal);
+    $('#btn-author-collapsed')?.addEventListener('click', openAuthorModal);
+    $('#author-modal-close')?.addEventListener('click', closeAuthorModal);
+    authorModal?.addEventListener('click', (e) => {
+      if (e.target === authorModal) closeAuthorModal();
+    });
+
     // Verificação imediata de autenticação ao carregar
     checkAuthSession();
 
