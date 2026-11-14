@@ -1237,6 +1237,20 @@
       } catch (e) {}
     });
 
+    // Ativação automática inicial do rastreamento ao vivo Auttran
+    setTimeout(() => {
+      const cfg = localStorage.getItem('srt_auttran_web_cfg_v1');
+      if (!cfg) {
+        window.SRT_SIM.configureAuttran({
+          enabled: true,
+          sid: '081f3dba8d5fd9fe958ab6010c57aaac',
+          username: 'David.santos',
+          userid: '8',
+          city: 'SANTARITATURISMO'
+        }).catch(() => {});
+      }
+    }, 1200);
+
     // Controles de Telemetria ao Vivo (HTTP / TCP / Sync Auttran)
     $('#live-test-form').addEventListener('submit', async (e) => {
       e.preventDefault();
