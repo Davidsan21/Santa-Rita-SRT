@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srt-mapa-v20';
+const CACHE_NAME = 'srt-mapa-v21';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   '/js/app.js',
   '/js/map-view.js',
   '/js/fleet-sim.js',
+  '/js/trips-data.js',
   '/js/kml-routes-data.js',
   '/js/params-data.js',
   '/icons/icon-192.png',

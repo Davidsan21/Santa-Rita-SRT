@@ -256,6 +256,20 @@
     }
   }
 
+  function openReplayForVehicle(v, startTime, endTime) {
+    if (!v) return;
+    const replayBar = $('#replay-control-bar');
+    if (replayBar) replayBar.classList.remove('hidden');
+    const replaySelectVeh = $('#replay-select-vehicle');
+    if (replaySelectVeh) replaySelectVeh.value = v.id;
+    initVehicleReplay(v, {
+      startDate: todayIso,
+      endDate: todayIso,
+      startTime: startTime || '05:00',
+      endTime: endTime || '23:59'
+    });
+  }
+
   function renderVehicleDrawer(v) {
     const drawer = $('#vehicle-drawer');
     if (!drawer) return;
@@ -300,6 +314,9 @@
           : 'Trânsito Lento / Parado';
     const svUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.lat},${v.lng}&heading=${v.bearing}`;
 
+    const allTrips = window.SRT_TRIPS_DATA || [];
+    const vehTrips = allTrips.filter(t => String(t.carro) === String(v.prefix || v.carro));
+
     drawer.innerHTML = `
       <div class="drawer-header">
         <div>
@@ -337,6 +354,46 @@
         : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
       }
 
+      <!-- VIAGENS DO DIA (AUTTRAN CITTATI) -->
+      <div class="drawer-trips-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.25);">
+        <div style="font-size:11px; font-weight:800; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            VIAGENS DO DIA (AUTTRAN 16/11/2026):
+          </div>
+          <span style="font-size:10px; color:#cbd5e1;">${vehTrips.length} programada(s)</span>
+        </div>
+        ${vehTrips.length ? `
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${vehTrips.map(t => {
+              const statusCls = t.status === 'Terminada' ? 'background:rgba(34,197,94,0.18);color:#4ade80;border:1px solid rgba(34,197,94,0.3);' : t.status === 'Iniciada' ? 'background:rgba(234,179,8,0.22);color:#facc15;border:1px solid rgba(234,179,8,0.4);' : 'background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.25);';
+              const sStart = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : t.hProgSaida;
+              const sEnd = t.hRealChegada && t.hRealChegada !== '--:--' ? t.hRealChegada : t.hProgChegada;
+              return `
+                <div style="padding:8px 10px; border-radius:8px; background:rgba(30,41,59,0.7); border:1px solid rgba(255,255,255,0.08); font-size:11.5px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <strong style="color:#f8fafc;">${escHtml(t.linha)} · ${escHtml(t.itinerario)}</strong>
+                    <span style="padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; ${statusCls}">${escHtml(t.status)}</span>
+                  </div>
+                  <div style="color:#94a3b8; font-size:11px; margin-bottom:4px;">
+                    <span>Condutor: <strong style="color:#e2e8f0;">${escHtml(t.motorista)}</strong> · Cliente: <strong>${escHtml(t.cliente)}</strong> (${t.km} km)</span>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; font-size:11px; color:#cbd5e1; background:rgba(0,0,0,0.25); padding:4px 6px; border-radius:4px; margin-bottom:6px;">
+                    <div>Partida: Prog <strong>${t.hProgSaida}</strong> | Real <strong style="color:${t.resSaida === 'Ok' ? '#4ade80' : '#facc15'}">${t.hRealSaida}</strong></div>
+                    <div>Chegada: Prog <strong>${t.hProgChegada}</strong> | Real <strong style="color:${t.resChegada === 'Ok' ? '#4ade80' : '#facc15'}">${t.hRealChegada}</strong></div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-xs btn-open-trip-replay" data-start="${sStart}" data-end="${sEnd}" style="width:100%; font-size:11px; padding:5px 8px; font-weight:700; color:#38bdf8; border-color:rgba(56,189,248,0.4); cursor:pointer;">
+                    ▶ Abrir Replay Desta Viagem (${sStart} → ${sEnd})
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div style="color:#94a3b8; font-size:11.5px; font-style:italic;">Nenhuma viagem escalada para este veículo na data de hoje.</div>
+        `}
+      </div>
+
       <div class="drawer-msg-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.28);">
         <div style="font-size:11px; font-weight:700; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
           <div style="display:flex; align-items:center; gap:6px;">
@@ -356,6 +413,14 @@
         </form>
       </div>
     `;
+
+    $$('.btn-open-trip-replay', drawer).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const start = btn.dataset.start;
+        const end = btn.dataset.end;
+        openReplayForVehicle(v, start, end);
+      });
+    });
 
     $('#drawer-close').addEventListener('click', () => {
       selectedVehicleId = null;
@@ -733,8 +798,8 @@
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('srt_theme', next);
       const styleSel = $('#map-style-select');
-      if (styleSel && styleSel.value !== 'satellite' && styleSel.value !== 'streets' && styleSel.value !== 'topo') {
-        styleSel.value = next === 'dark' ? 'dark' : 'voyager';
+      if (styleSel && styleSel.value !== 'satellite' && styleSel.value !== 'streets' && styleSel.value !== 'traffic_sat') {
+        styleSel.value = next === 'dark' ? 'dark' : 'traffic';
         window.SRT_MAP.setTileStyle(styleSel.value);
       }
     });
@@ -1016,7 +1081,7 @@
     // Chave Auttran gravada de fábrica no código (nunca mais precisa digitar)
     try {
       localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify({
-        sid: 'df070c47dff36605b50986f28413d34e',
+        sid: '7c1d34b4c8d461d50d895cbfeed28214',
         username: 'David.santos',
         userid: '8',
         city: 'SANTARITATURISMO',
@@ -1135,7 +1200,15 @@
       if (replayEndTime) replayEndTime.value = eTime;
 
       const dateLabel = sDate === todayIso ? 'Hoje' : sDate === yesterdayIso ? 'Ontem' : sDate;
-      replayVehTitle.textContent = `Carro ${v.prefix || v.carro} · ${v.cliente || 'Operação SRT'} (${dateLabel})`;
+      const allTrips = window.SRT_TRIPS_DATA || [];
+      const vehTrips = allTrips.filter(t => String(t.carro) === String(v.prefix || v.carro));
+      const tripMatched = vehTrips.find(t => {
+        const tStart = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : t.hProgSaida;
+        return tStart >= sTime && tStart <= eTime;
+      }) || vehTrips[0];
+      const tripInfo = tripMatched ? ` · ${tripMatched.linha} (${tripMatched.itinerario})` : (v.cliente ? ` · Operação ${v.cliente}` : '');
+      const driverInfo = tripMatched ? ` · Motorista: ${tripMatched.motorista}` : '';
+      replayVehTitle.textContent = `Carro ${v.prefix || v.carro}${tripInfo}${driverInfo} (${dateLabel})`;
       if (replayPeriodBadge) replayPeriodBadge.textContent = `${sTime} → ${eTime} (Buscando...)`;
 
       // 1. Consulta ao Neon Postgres com filtro de Data Início/Fim e Hora Início/Fim
@@ -1216,12 +1289,18 @@
         currentReplayRoute = matchingRoute;
 
         if (matchingRoute && matchingRoute.waypoints.length > 2) {
+          const [sH, sM] = sTime.split(':').map(Number);
+          const [eH, eM] = eTime.split(':').map(Number);
+          const startSecs = (Number.isFinite(sH) ? sH : 5) * 3600 + (Number.isFinite(sM) ? sM : 0) * 60;
+          const endSecs = Math.max(startSecs + 900, (Number.isFinite(eH) ? eH : 7) * 3600 + (Number.isFinite(eM) ? eM : 0) * 60);
+          const totalSecs = endSecs - startSecs;
+
           track = matchingRoute.waypoints.map((pt, i) => {
             const pct = i / (matchingRoute.waypoints.length - 1);
-            const mins = Math.floor(pct * 65);
-            const hh = String(6 + Math.floor(mins / 60)).padStart(2, '0');
-            const mm = String(mins % 60).padStart(2, '0');
-            const ss = String(Math.floor((pct * 3900) % 60)).padStart(2, '0');
+            const curSecs = Math.floor(startSecs + pct * totalSecs);
+            const hh = String(Math.floor(curSecs / 3600) % 24).padStart(2, '0');
+            const mm = String(Math.floor((curSecs % 3600) / 60)).padStart(2, '0');
+            const ss = String(curSecs % 60).padStart(2, '0');
             return {
               lat: pt[0],
               lng: pt[1],
@@ -1232,12 +1311,19 @@
         } else {
           const defaultRoute = window.SRT_SIM.ROUTES[0];
           const basePts = defaultRoute ? defaultRoute.waypoints : [[v.lat, v.lng], [-23.487783, -46.501020]];
-          track = basePts.map((pt, i) => ({
-            lat: pt[0],
-            lng: pt[1],
-            speed: 40,
-            time: `06:${String(10 + i).padStart(2, '0')}:00`
-          }));
+          const [sH, sM] = sTime.split(':').map(Number);
+          const startSecs = (Number.isFinite(sH) ? sH : 6) * 3600 + (Number.isFinite(sM) ? sM : 0) * 60;
+          track = basePts.map((pt, i) => {
+            const curSecs = startSecs + i * 60;
+            const hh = String(Math.floor(curSecs / 3600) % 24).padStart(2, '0');
+            const mm = String(Math.floor((curSecs % 3600) / 60)).padStart(2, '0');
+            return {
+              lat: pt[0],
+              lng: pt[1],
+              speed: 40,
+              time: `${hh}:${mm}:00`
+            };
+          });
         }
       }
 

@@ -26,11 +26,12 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="css/styles.css?v=17" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="js/params-data.js?v=17" defer></script>
-  <script src="js/kml-routes-data.js?v=17" defer></script>
-  <script src="js/fleet-sim.js?v=20" defer></script>
-  <script src="js/map-view.js?v=20" defer></script>
-  <script src="js/app.js?v=20" defer></script>
+  <script src="js/params-data.js?v=21" defer></script>
+  <script src="js/kml-routes-data.js?v=21" defer></script>
+  <script src="js/trips-data.js?v=21" defer></script>
+  <script src="js/fleet-sim.js?v=21" defer></script>
+  <script src="js/map-view.js?v=21" defer></script>
+  <script src="js/app.js?v=21" defer></script>
 </head>
 
 <body>
@@ -331,12 +332,12 @@
                     <line x1="16" y1="6" x2="16" y2="22" />
                   </svg>
                   <select id="map-style-select" title="Estilo / Camada do Mapa">
-                    <option value="voyager" selected>Moderno</option>
+                    <option value="traffic" selected>Trânsito em Tempo Real (Google)</option>
+                    <option value="traffic_sat">Trânsito + Satélite</option>
+                    <option value="google_roads">Google Ruas</option>
                     <option value="dark">Escuro CCO</option>
-                    <option value="streets">Ruas & Rodovias</option>
-                    <option value="osm">Claro (Positron)</option>
+                    <option value="streets">Ruas &amp; Rodovias</option>
                     <option value="satellite">Satélite HD</option>
-                    <option value="topo">Topográfico</option>
                   </select>
                 </div>
                 <button id="btn-replay-mode" class="floating-btn floating-btn-accent" title="Abrir Replay Histórico">

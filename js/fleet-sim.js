@@ -138,12 +138,18 @@ window.SRT_SIM = (function () {
   }
 
   function buildVehicles() {
+    const allTrips = window.SRT_TRIPS_DATA || [];
     return RAW_VEHICLES.map((r) => {
       const distGarage = haversineMeters(r.lat, r.lon, -23.487783, -46.5010196);
       const inGarage = distGarage <= 300;
       const inTrip = r.tipo === 'linha';
       const suntechMask = (r.ignicao ? 1 : 0) | (r.cnx ? 8 : 0);
       const speed = r.motor === 1 ? (inTrip ? 48 + ((r.idveic * 5) % 28) : 24) : 0;
+
+      const vehTrips = allTrips.filter((t) => String(t.carro) === String(r.carro));
+      const activeTrip = vehTrips.find((t) => t.status === 'Iniciada') || vehTrips[0] || null;
+      const driverName = r.apelido || (activeTrip ? activeTrip.motorista : (r.cliente ? `Operação ${r.cliente}` : 'Sem escala ativa'));
+      const lineName = activeTrip ? `${activeTrip.linha} (${activeTrip.itinerario})` : (inTrip ? `Linha ${r.cliente} (${r.tempo})` : (inGarage ? 'Garagem SRT Matriz' : 'Sem viagem atribuída'));
 
       return {
         ...r,
@@ -153,8 +159,12 @@ window.SRT_SIM = (function () {
         protocol: `${r.hw} FW ${r.fw}`,
         tcpPort: 3329,
         routeCode: r.cliente || (inGarage ? 'GARAGEM' : 'DISPONÍVEL'),
-        routeName: inTrip ? `Linha ${r.cliente} (${r.tempo})` : inGarage ? 'Garagem SRT Matriz' : 'Sem viagem atribuída',
-        driver: r.cliente ? `Operação ${r.cliente}` : 'Sem escala ativa',
+        routeName: lineName,
+        linha: activeTrip ? activeTrip.linha : (r.linha || ''),
+        itinerario: activeTrip ? activeTrip.itinerario : '',
+        driver: driverName,
+        activeTrip,
+        trips: vehTrips,
         lat: r.lat,
         lng: r.lon,
         baseLat: r.lat,
@@ -178,6 +188,31 @@ window.SRT_SIM = (function () {
   let tickCount = 0;
 
   function buildTrips() {
+    if (window.SRT_TRIPS_DATA && Array.isArray(window.SRT_TRIPS_DATA) && window.SRT_TRIPS_DATA.length > 0) {
+      return window.SRT_TRIPS_DATA.map((t) => ({
+        tripId: `TRIP-${t.id}`,
+        id: t.id,
+        vehiclePrefix: String(t.carro),
+        carro: String(t.carro),
+        status: t.status,
+        origem: t.origem,
+        destino: t.destino,
+        hProgSaida: t.hProgSaida,
+        hRealSaida: t.hRealSaida,
+        resSaida: t.resSaida,
+        hProgChegada: t.hProgChegada,
+        hRealChegada: t.hRealChegada,
+        resChegada: t.resChegada,
+        cliente: t.cliente,
+        motorista: t.motorista,
+        linha: t.linha,
+        itinerario: t.itinerario,
+        km: t.km,
+        tempo: t.tempo,
+        justified: false,
+        justificationReason: ''
+      }));
+    }
     return vehicles
       .filter((v) => v.inTrip)
       .map((v) => ({
@@ -700,6 +735,7 @@ window.SRT_SIM = (function () {
     clearTrafficSegments,
     lookupStreetName,
     getTrips: () => trips,
+    getTodayTrips: () => (window.SRT_TRIPS_DATA || []),
     getLogs: () => logs,
     getStats,
     getLiveStatus: () => liveState,
