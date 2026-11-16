@@ -1435,9 +1435,11 @@ input, select, textarea {
   bottom: 18px;
   left: 18px;
   right: 18px;
-  max-width: 600px;
+  max-width: 580px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   z-index: 650;
-  background: var(--surface-glass);
+  background: rgba(15, 23, 42, 0.95);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);

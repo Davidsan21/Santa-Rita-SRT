@@ -261,9 +261,33 @@
     if (!drawer) return;
     if (!v) {
       drawer.classList.add('hidden');
+      drawer.dataset.currentVehicleId = '';
       return;
     }
     drawer.classList.remove('hidden');
+
+    // Se já estiver aberto para o MESMO veículo, apenas atualiza valores dinâmicos
+    // sem destruir o HTML nem apagar o texto que o operador está digitando!
+    if (drawer.dataset.currentVehicleId === v.id) {
+      const dynSpeed = $('#drawer-dyn-speed');
+      const dynSignal = $('#drawer-dyn-signal');
+      const dynCoords = $('#drawer-dyn-coords');
+      const dynGps = $('#drawer-dyn-gps');
+      const trafficLabel = !v.ignOn
+        ? 'Estacionado / Ignição OFF'
+        : v.speed >= 45
+          ? 'Fluxo Livre'
+          : v.speed >= 20
+            ? 'Trânsito Moderado'
+            : 'Trânsito Lento / Parado';
+      if (dynSpeed) dynSpeed.textContent = `${v.speed} km/h · ${trafficLabel}`;
+      if (dynSignal) dynSignal.textContent = `${v.tstamp || v.receivedAt || '18:23'} (${v.liveSource || 'Snapshot'})`;
+      if (dynCoords) dynCoords.textContent = `${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${v.avl}`;
+      if (dynGps) dynGps.textContent = `${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}`;
+      return;
+    }
+
+    drawer.dataset.currentVehicleId = v.id;
     const alerts = window.SRT_SIM.evaluateVehicleAlerts(v);
     const suntech = window.SRT_SIM.decodeSuntechMask(v.suntechMask);
 
@@ -281,7 +305,7 @@
         <div>
           <h3>Carro ${escHtml(v.prefix)} <small class="muted">(idveic ${v.idveic} · Chapa ${escHtml(v.chapa)})</small></h3>
           <span class="muted">${escHtml(v.operadora)} · ${v.cliente ? `Cliente ${escHtml(v.cliente)}${v.linha ? ` · ${escHtml(v.linha)}` : ''} (${escHtml(v.tipo)} ${escHtml(v.tempo)})` : escHtml(v.tipo)}</span>
-          <div id="drawer-street-name" class="muted" style="font-size:11.5px;margin-top:3px;">Localizando rua atual...</div>
+          <div id="drawer-street-name" class="muted" style="font-size:11.5px;margin-top:3px;">Localizando via atual...</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <a href="${svUrl}" target="_blank" rel="noopener" class="btn btn-outline btn-xs">Street View</a>
@@ -289,10 +313,10 @@
         </div>
       </div>
       <div class="drawer-grid">
-        <div class="kv"><span>Velocidade &amp; Trânsito na Via</span><strong class="mono">${v.speed} km/h · ${escHtml(trafficLabel)}</strong></div>
-        <div class="kv"><span>Último Sinal / Origem</span><strong class="mono">${escHtml(v.tstamp || v.receivedAt || '18:23')} (${escHtml(v.liveSource || 'Snapshot')})</strong></div>
-        <div class="kv"><span>Coordenadas / Status AVL</span><strong class="mono">${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${escHtml(v.avl)}</strong></div>
-        <div class="kv"><span>GPS (Sats / HDOP / SOQ)</span><strong>${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}</strong></div>
+        <div class="kv"><span>Velocidade &amp; Trânsito na Via</span><strong id="drawer-dyn-speed" class="mono">${v.speed} km/h · ${escHtml(trafficLabel)}</strong></div>
+        <div class="kv"><span>Último Sinal / Origem</span><strong id="drawer-dyn-signal" class="mono">${escHtml(v.tstamp || v.receivedAt || '18:23')} (${escHtml(v.liveSource || 'Snapshot')})</strong></div>
+        <div class="kv"><span>Coordenadas / Status AVL</span><strong id="drawer-dyn-coords" class="mono">${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${escHtml(v.avl)}</strong></div>
+        <div class="kv"><span>GPS (Sats / HDOP / SOQ)</span><strong id="drawer-dyn-gps">${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}</strong></div>
         <div class="kv"><span>Odômetro / Capacidade</span><strong>${v.odometro.toLocaleString('pt-BR')} km · Passag. ${v.passageiros}/${v.capac}</strong></div>
         <div class="kv"><span>IMEI / ICCID (${escHtml(v.chip)})</span><strong class="mono" style="font-size:11px;">${escHtml(v.imei)}<br>${escHtml(v.iccid)}</strong></div>
       </div>
@@ -312,16 +336,24 @@
         ? `<div class="drawer-alerts">${alerts.map((a) => `<span class="pill pill-${a.severity === 'critical' || a.severity === 'danger' ? 'danger' : 'warn'}">${escHtml(a.label)}</span>`).join('')}</div>`
         : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
       }
-      <form id="send-msg-form" class="msg-form">
-        <input id="send-msg-input" type="text" placeholder="Mensagem ao motorista/aparelho (Auttran)..." required />
-        <button id="send-msg-btn" type="submit" class="btn btn-primary btn-sm">
-          <span>Enviar</span>
-        </button>
-      </form>
+
+      <div class="drawer-msg-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.28);">
+        <div style="font-size:11px; font-weight:700; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          TRANSMISSÃO DIRETA AO VEÍCULO (AUTTRAN):
+        </div>
+        <form id="send-msg-form" class="msg-form" style="display:flex; gap:8px;">
+          <input id="send-msg-input" type="text" placeholder="Digite a mensagem para o Carro ${escHtml(v.prefix)}..." required autocomplete="off" style="flex:1; padding:10px 12px; font-size:13px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(15,23,42,0.85); color:#fff;" />
+          <button id="send-msg-btn" type="submit" class="btn btn-primary" style="padding:10px 18px; font-weight:700; white-space:nowrap; border-radius:8px; cursor:pointer;">
+            <span>Enviar</span>
+          </button>
+        </form>
+      </div>
     `;
 
     $('#drawer-close').addEventListener('click', () => {
       selectedVehicleId = null;
+      drawer.dataset.currentVehicleId = '';
       drawer.classList.add('hidden');
       renderMapSidebar();
     });
@@ -347,20 +379,20 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            imei: v.imei,
-            carro: v.prefix,
+            imei: String(v.imei),
+            carro: String(v.prefix || v.carro),
             msg: text,
             alarme: 0
           })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
         if (res.ok && data.ok) {
           window.SRT_SIM.sendCommandToVehicle(v.id, text);
-          showToast(`Mensagem enviada com sucesso para o Carro ${v.prefix}! (Auttran: ${data.message || 'Enviada'})`, 'success');
+          showToast(`Mensagem transmitida com sucesso para o Carro ${v.prefix}! (Auttran: ${data.message || 'Enviada'})`, 'success');
           input.value = '';
         } else {
-          showToast(`Falha no envio ao Carro ${v.prefix}: ${data.error || 'Erro no Auttran'}`, 'danger');
+          showToast(`Falha no envio ao Carro ${v.prefix}: ${data.error || data.message || 'Erro no Auttran'}`, 'danger');
         }
       } catch (err) {
         showToast(`Erro ao conectar com API de envio: ${err.message}`, 'danger');
@@ -962,7 +994,7 @@
     // Chave Auttran gravada de fábrica no código (nunca mais precisa digitar)
     try {
       localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify({
-        sid: '081f3dba8d5fd9fe958ab6010c57aaac',
+        sid: 'df070c47dff36605b50986f28413d34e',
         username: 'David.santos',
         userid: '8',
         city: 'SANTARITATURISMO',

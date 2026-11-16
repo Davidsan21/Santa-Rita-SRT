@@ -499,7 +499,7 @@ window.SRT_SIM = (function () {
 
   const VERCEL_CFG_KEY = 'srt_auttran_web_cfg_v1';
 
-  const DEFAULT_AUTTRAN_SID = '081f3dba8d5fd9fe958ab6010c57aaac';
+  const DEFAULT_AUTTRAN_SID = 'df070c47dff36605b50986f28413d34e';
 
   function loadWebAuttranCfg() {
     try {
