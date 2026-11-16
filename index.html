@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
   <title>SRT OpsMap — Sistema Operacional Santa Rita Turismo</title>
-  
+
   <!-- PWA & Mobile Web App Manifest -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0284c7" />
@@ -18,16 +20,19 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="css/styles.css?v=17" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="js/params-data.js?v=17" defer></script>
   <script src="js/kml-routes-data.js?v=17" defer></script>
-  <script src="js/fleet-sim.js?v=18" defer></script>
-  <script src="js/map-view.js?v=18" defer></script>
-  <script src="js/app.js?v=18" defer></script>
+  <script src="js/fleet-sim.js?v=19" defer></script>
+  <script src="js/map-view.js?v=19" defer></script>
+  <script src="js/app.js?v=19" defer></script>
 </head>
+
 <body>
   <!-- TELA DE LOGIN / AUTENTICAÇÃO (NEON POSTGRESQL) -->
   <div id="login-overlay" class="login-overlay">
@@ -44,18 +49,30 @@
         <div class="login-field">
           <label for="login-username">Usuário</label>
           <div class="login-input-wrap">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <input type="text" id="login-username" name="username" placeholder="Digite seu usuário" required autocomplete="username" />
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <input type="text" id="login-username" name="username" placeholder="Digite seu usuário" required
+              autocomplete="username" />
           </div>
         </div>
 
         <div class="login-field">
           <label for="login-password">Senha</label>
           <div class="login-input-wrap">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <input type="password" id="login-password" name="password" placeholder="Digite sua senha" required autocomplete="current-password" />
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <input type="password" id="login-password" name="password" placeholder="Digite sua senha" required
+              autocomplete="current-password" />
             <button type="button" id="btn-toggle-pwd" class="login-pwd-toggle" title="Mostrar/Ocultar senha">
-              <svg id="pwd-icon-eye" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="pwd-icon-eye" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
             </button>
           </div>
         </div>
@@ -69,17 +86,23 @@
 
         <button type="submit" id="login-submit-btn" class="login-submit-btn">
           <span>Entrar no Sistema</span>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
         </button>
       </form>
 
       <div class="login-footer">
         <div class="login-author-box">
           <p class="login-author-text">
-            Este sistema foi criado por <strong style="color:#ffffff;">David dos Santos</strong> com integração da <strong style="color:#38bdf8;">Auttran</strong> para facilitar o monitoramento dos veículos.
+            Este sistema foi criado por <strong style="color:#ffffff;">David dos Santos</strong> com integração da
+            <strong style="color:#38bdf8;">Auttran</strong> para facilitar o monitoramento dos veículos.
           </p>
           <div class="login-secure-tag">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#10b981" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#10b981" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
             <span>Autenticado via Neon PostgreSQL Cloud</span>
           </div>
         </div>
@@ -101,32 +124,49 @@
       <nav class="nav-list">
         <button class="nav-btn active" data-tab="mapa">
           <span class="nav-btn-inner">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" />
+              <path d="M9 3v15M15 6v15" />
+            </svg>
             <span>Mapa AVL em Tempo Real</span>
           </span>
         </button>
         <button class="nav-btn" data-tab="frota">
           <span class="nav-btn-inner">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M3 11h18M7 20v-4M17 20v-4"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="12" rx="2" />
+              <path d="M3 11h18M7 20v-4M17 20v-4" />
+            </svg>
             <span>Frota, Metas &amp; CDF</span>
           </span>
         </button>
         <button class="nav-btn" data-tab="infra">
           <span class="nav-btn-inner">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="7" rx="2" />
+              <rect x="2" y="14" width="20" height="7" rx="2" />
+              <path d="M6 6.5h.01M6 17.5h.01" />
+            </svg>
             <span>Servidor GPRS &amp; Daemons</span>
           </span>
         </button>
         <button class="nav-btn" data-tab="parametros">
           <span class="nav-btn-inner">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3M12 18v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M3 12h3M18 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/><circle cx="12" cy="12" r="4"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path
+                d="M12 3v3M12 18v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M3 12h3M18 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12" />
+              <circle cx="12" cy="12" r="4" />
+            </svg>
             <span>Parâmetros (106)</span>
           </span>
           <span id="nav-mod-count" class="nav-badge">0</span>
         </button>
         <button class="nav-btn" data-tab="seguranca">
           <span class="nav-btn-inner">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="10" rx="2" />
+              <path d="M7 11V7a5 5 0 0110 0v4" />
+            </svg>
             <span>Acesso &amp; Chaves Maps</span>
           </span>
         </button>
@@ -140,12 +180,14 @@
           </div>
           <div class="author-credits-name">David dos Santos</div>
           <p class="author-credits-text">
-            Este sistema foi criado por <strong>David dos Santos</strong> com dados da <strong>Auttran</strong> para facilitar o monitoramento dos veículos.
+            Este sistema foi criado por <strong>David dos Santos</strong> com dados da <strong>Auttran</strong> para
+            facilitar o monitoramento dos veículos.
           </p>
         </div>
 
         <!-- Botão compacto exibido quando a barra lateral estiver minimizada -->
-        <button id="btn-author-collapsed" class="author-collapsed-btn" title="Mensagem do Autor: David dos Santos (Auttran)">
+        <button id="btn-author-collapsed" class="author-collapsed-btn"
+          title="Mensagem do Autor: David dos Santos (Auttran)">
           <span class="author-avatar-badge">DS</span>
         </button>
 
@@ -155,11 +197,25 @@
         </div>
         <div class="sidebar-footer-actions">
           <button id="btn-theme" class="btn btn-outline btn-xs" style="flex:1;" title="Alternar Tema">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
             <span class="sidebar-action-text">Tema</span>
           </button>
           <button id="btn-logout" class="btn btn-outline btn-xs btn-sidebar-logout" title="Sair do Sistema">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
             <span class="sidebar-action-text">Sair</span>
           </button>
         </div>
@@ -179,11 +235,18 @@
           <span id="hdr-delay" class="pill pill-muted">Buffer Mapa 30s</span>
           <span id="hdr-fiscal" class="pill pill-muted">Dia Fiscal 00:00:00</span>
           <button id="btn-install-app" class="btn-topbar-install" title="Instalar aplicativo no celular (PWA)">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+              <line x1="12" y1="18" x2="12.01" y2="18" />
+            </svg>
             <span>Instalar App</span>
           </button>
           <button id="btn-topbar-logout" class="topbar-mobile-logout" title="Sair do sistema">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
             <span>Sair</span>
           </button>
         </div>
@@ -197,8 +260,10 @@
             <div class="map-sidebar-mobile-header" id="mobile-sidebar-close-header">
               <div class="mobile-drawer-drag-pill"></div>
               <div class="mobile-drawer-bar">
-                <span class="mobile-drawer-title">🚌 Veículos da Operação (<span id="mobile-drawer-count">26</span>)</span>
-                <button type="button" id="btn-close-mobile-sidebar" class="mobile-drawer-close-btn" title="Fechar Lista">&times; Fechar</button>
+                <span class="mobile-drawer-title">🚌 Veículos da Operação (<span
+                    id="mobile-drawer-count">26</span>)</span>
+                <button type="button" id="btn-close-mobile-sidebar" class="mobile-drawer-close-btn"
+                  title="Fechar Lista">&times; Fechar</button>
               </div>
             </div>
             <div class="map-controls">
@@ -214,7 +279,8 @@
                 <option value="alerts">Com alertas (Offline / GPS / Delay)</option>
                 <option value="garage">Na Garagem SRT</option>
               </select>
-              <div id="map-client-chips" class="client-chips" title="Selecione 1 ou mais empresas/linhas para visualizar juntas"></div>
+              <div id="map-client-chips" class="client-chips"
+                title="Selecione 1 ou mais empresas/linhas para visualizar juntas"></div>
               <div class="map-toggles">
                 <label><input id="chk-routes" type="checkbox" checked /> Linhas</label>
                 <label><input id="chk-stops" type="checkbox" checked /> Pontos / Paradas</label>
@@ -222,11 +288,16 @@
                 <span id="map-count-label" class="muted">26 veículos</span>
               </div>
               <div class="route-legend" id="route-legend">
-                <span class="route-legend-item" style="color:#0284c7;"><span class="route-dot" style="background:#0284c7;"></span>HSV (28 rotas)</span>
-                <span class="route-legend-item" style="color:#f59e0b;"><span class="route-dot" style="background:#f59e0b;"></span>OI (9 rotas)</span>
-                <span class="route-legend-item" style="color:#ec4899;"><span class="route-dot" style="background:#ec4899;"></span>MINEBEA (9 rotas)</span>
-                <span class="route-legend-item" style="color:#10b981;"><span class="route-dot" style="background:#10b981;"></span>MUNDIAL (14 rotas)</span>
-                <span class="route-legend-item" style="color:#8b5cf6;"><span class="route-dot" style="background:#8b5cf6;"></span>TERMACO (17 rotas)</span>
+                <span class="route-legend-item" style="color:#0284c7;"><span class="route-dot"
+                    style="background:#0284c7;"></span>HSV (28 rotas)</span>
+                <span class="route-legend-item" style="color:#f59e0b;"><span class="route-dot"
+                    style="background:#f59e0b;"></span>OI (9 rotas)</span>
+                <span class="route-legend-item" style="color:#ec4899;"><span class="route-dot"
+                    style="background:#ec4899;"></span>MINEBEA (9 rotas)</span>
+                <span class="route-legend-item" style="color:#10b981;"><span class="route-dot"
+                    style="background:#10b981;"></span>MUNDIAL (14 rotas)</span>
+                <span class="route-legend-item" style="color:#8b5cf6;"><span class="route-dot"
+                    style="background:#8b5cf6;"></span>TERMACO (17 rotas)</span>
               </div>
             </div>
             <div id="map-vehicle-list" class="map-vehicle-list"></div>
@@ -238,18 +309,27 @@
 
               <!-- Botão Flutuante Mobile para Abrir Lista de Veículos -->
               <button id="btn-mobile-vehicles" class="mobile-fleet-pill" title="Abrir Lista de Veículos">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/></svg>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <path
+                    d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z" />
+                </svg>
                 <span>Veículos (<span id="mobile-fleet-count">26</span>)</span>
               </button>
 
               <!-- Barra Flutuante de Ferramentas do Mapa (Compacta e Não Invasiva) -->
               <div class="map-floating-bar" id="map-floating-bar">
                 <button id="btn-toggle-maplist" class="floating-btn" title="Minimizar / Mostrar lista de veículos">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h7"/></svg>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 6h16M4 12h16M4 18h7" />
+                  </svg>
                   <span class="floating-btn-text">Lista</span>
                 </button>
                 <div class="floating-select-box">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+                    <line x1="8" y1="2" x2="8" y2="18" />
+                    <line x1="16" y1="6" x2="16" y2="22" />
+                  </svg>
                   <select id="map-style-select" title="Estilo / Camada do Mapa">
                     <option value="traffic_here">Trânsito (HERE)</option>
                     <option value="traffic_here_night">Trânsito Noite</option>
@@ -260,29 +340,51 @@
                   </select>
                 </div>
                 <button id="btn-replay-mode" class="floating-btn floating-btn-accent" title="Abrir Replay Histórico">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 19 2 12 11 5 11 19" />
+                    <polygon points="22 19 13 12 22 5 22 19" />
+                  </svg>
                   <span class="floating-btn-text">Replay</span>
                 </button>
                 <button id="btn-fit-all" class="floating-btn" title="Enquadrar todos os veículos no mapa">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
                   <span class="floating-btn-text">Todos (26)</span>
                 </button>
                 <button id="btn-recenter" class="floating-btn" title="Centralizar na Garagem SRT">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    <polyline points="9 22 9 12 15 12 15 22" />
+                  </svg>
                   <span class="floating-btn-text">Garagem</span>
                 </button>
                 <div class="floating-dropdown-container">
                   <button id="btn-map-more" class="floating-btn" title="Mais opções (KML, Conexão)">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                      <circle cx="5" cy="12" r="2" />
+                      <circle cx="12" cy="12" r="2" />
+                      <circle cx="19" cy="12" r="2" />
+                    </svg>
                     <span class="floating-btn-text">Mais</span>
                   </button>
                   <div id="map-more-menu" class="floating-dropdown-menu hidden">
                     <button id="btn-upload-kml" class="floating-dropdown-item">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
                       <span>Subir KML / Rotas</span>
                     </button>
                     <button id="btn-auttran-connect" class="floating-dropdown-item">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <path
+                          d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                      </svg>
                       <span>Conectar Auttran Ao Vivo</span>
                     </button>
                   </div>
@@ -299,13 +401,28 @@
                     <span id="replay-time-label" class="mono replay-time-text">00:00:00</span>
                   </div>
                   <div class="replay-top-btns">
-                    <select id="replay-select-vehicle" class="btn btn-outline btn-xs replay-select-box" title="Trocar Veículo"></select>
-                    <button id="replay-btn-toggle-filters" class="btn btn-outline btn-xs" title="Alternar filtros de Data e Hora">
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                    <select id="replay-select-vehicle" class="btn btn-outline btn-xs replay-select-box"
+                      title="Trocar Veículo"></select>
+                    <button id="replay-btn-toggle-filters" class="btn btn-outline btn-xs"
+                      title="Alternar filtros de Data e Hora">
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <line x1="4" y1="21" x2="4" y2="14" />
+                        <line x1="4" y1="10" x2="4" y2="3" />
+                        <line x1="12" y1="21" x2="12" y2="12" />
+                        <line x1="12" y1="8" x2="12" y2="3" />
+                        <line x1="20" y1="21" x2="20" y2="16" />
+                        <line x1="20" y1="12" x2="20" y2="3" />
+                        <line x1="1" y1="14" x2="7" y2="14" />
+                        <line x1="9" y1="8" x2="15" y2="8" />
+                        <line x1="17" y1="16" x2="23" y2="16" />
+                      </svg>
                       <span class="replay-filter-toggle-txt">Período</span>
                     </button>
-                    <button id="replay-btn-minimize" class="btn btn-outline btn-xs" title="Minimizar / Expandir Replay">_</button>
-                    <button id="replay-btn-exit" class="btn btn-outline btn-xs replay-exit-btn" title="Fechar Replay">&times; Sair</button>
+                    <button id="replay-btn-minimize" class="btn btn-outline btn-xs"
+                      title="Minimizar / Expandir Replay">_</button>
+                    <button id="replay-btn-exit" class="btn btn-outline btn-xs replay-exit-btn"
+                      title="Fechar Replay">&times; Sair</button>
                   </div>
                 </div>
 
@@ -315,20 +432,28 @@
                     <div class="replay-field-block">
                       <span class="replay-field-label">Início:</span>
                       <input type="date" id="replay-start-date" class="replay-ctrl-input" title="Data de Início" />
-                      <input type="time" id="replay-start-time" class="replay-ctrl-input" value="05:00" step="60" title="Hora de Início" />
+                      <input type="time" id="replay-start-time" class="replay-ctrl-input" value="05:00" step="60"
+                        title="Hora de Início" />
                     </div>
                     <div class="replay-field-block">
                       <span class="replay-field-label">Fim:</span>
                       <input type="date" id="replay-end-date" class="replay-ctrl-input" title="Data de Término" />
-                      <input type="time" id="replay-end-time" class="replay-ctrl-input" value="23:59" step="60" title="Hora de Término" />
+                      <input type="time" id="replay-end-time" class="replay-ctrl-input" value="23:59" step="60"
+                        title="Hora de Término" />
                     </div>
                     <div class="replay-presets-row">
                       <button id="replay-btn-today" class="btn btn-outline btn-xs" type="button">Hoje</button>
                       <button id="replay-btn-yesterday" class="btn btn-outline btn-xs" type="button">Ontem</button>
-                      <button id="replay-btn-morning" class="btn btn-outline btn-xs" type="button" title="05:00 às 12:00">Manhã</button>
-                      <button id="replay-btn-afternoon" class="btn btn-outline btn-xs" type="button" title="12:00 às 19:00">Tarde</button>
+                      <button id="replay-btn-morning" class="btn btn-outline btn-xs" type="button"
+                        title="05:00 às 12:00">Manhã</button>
+                      <button id="replay-btn-afternoon" class="btn btn-outline btn-xs" type="button"
+                        title="12:00 às 19:00">Tarde</button>
                       <button id="replay-btn-apply" class="btn btn-primary btn-xs replay-apply-btn" type="button">
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"
+                          stroke-width="2.5">
+                          <circle cx="11" cy="11" r="8" />
+                          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
                         Buscar Período
                       </button>
                     </div>
@@ -349,7 +474,8 @@
                 <div class="replay-actions">
                   <div class="replay-playback-controls">
                     <button id="replay-btn-play" class="btn btn-primary btn-xs replay-play-btn">Play</button>
-                    <button id="replay-btn-reset" class="btn btn-outline btn-xs" title="Ir para o início">Início</button>
+                    <button id="replay-btn-reset" class="btn btn-outline btn-xs"
+                      title="Ir para o início">Início</button>
                     <button id="replay-btn-prev" class="btn btn-outline btn-xs" title="Voltar 15 minutos">−15m</button>
                     <button id="replay-btn-next" class="btn btn-outline btn-xs" title="Avançar 15 minutos">+15m</button>
                     <span class="muted replay-speed-label">Vel:</span>
@@ -365,43 +491,65 @@
               </div>
 
               <!-- Painel para Upload de KML / Rotas -->
-              <div id="kml-upload-panel" class="vehicle-drawer hidden" style="top:58px;bottom:auto;left:auto;right:12px;max-width:440px;z-index:1001;">
+              <div id="kml-upload-panel" class="vehicle-drawer hidden"
+                style="top:58px;bottom:auto;left:auto;right:12px;max-width:440px;z-index:1001;">
                 <div class="drawer-header">
                   <div>
                     <h3>Importar Rotas &amp; KMs (KML / XML)</h3>
-                    <span class="muted" style="font-size:11.5px;">Carregue o arquivo exportado do Cittati / OrbBus</span>
+                    <span class="muted" style="font-size:11.5px;">Carregue o arquivo exportado do Cittati /
+                      OrbBus</span>
                   </div>
                   <button id="kml-upload-close" class="icon-btn" title="Fechar">&times;</button>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:10px;padding:5px 0;">
-                  <div style="border:2px dashed var(--border);border-radius:8px;padding:15px;text-align:center;background:var(--surface-2);cursor:pointer;" id="drop-zone-kml">
-                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" style="margin:0 auto 6px;color:var(--primary);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    <div style="font-size:12px;font-weight:600;">Clique para selecionar ou arraste o arquivo KML aqui</div>
-                    <div class="muted" style="font-size:11px;margin-top:2px;">(ex: export.kml ou qualquer KML do sistema)</div>
+                  <div
+                    style="border:2px dashed var(--border);border-radius:8px;padding:15px;text-align:center;background:var(--surface-2);cursor:pointer;"
+                    id="drop-zone-kml">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2"
+                      style="margin:0 auto 6px;color:var(--primary);">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <div style="font-size:12px;font-weight:600;">Clique para selecionar ou arraste o arquivo KML aqui
+                    </div>
+                    <div class="muted" style="font-size:11px;margin-top:2px;">(ex: export.kml ou qualquer KML do
+                      sistema)</div>
                     <input type="file" id="input-kml-file" accept=".kml,.xml" style="display:none;" />
                   </div>
-                  <div id="kml-upload-info" style="font-size:11.5px;max-height:120px;overflow-y:auto;display:none;"></div>
+                  <div id="kml-upload-info" style="font-size:11.5px;max-height:120px;overflow-y:auto;display:none;">
+                  </div>
                   <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;">
-                    <button type="button" id="btn-reset-kml" class="btn btn-outline btn-xs" title="Restaurar padrão do sistema">Restaurar Padrão</button>
-                    <button type="button" id="btn-apply-kml" class="btn btn-primary btn-sm" disabled>Processar e Aplicar Rotas</button>
+                    <button type="button" id="btn-reset-kml" class="btn btn-outline btn-xs"
+                      title="Restaurar padrão do sistema">Restaurar Padrão</button>
+                    <button type="button" id="btn-apply-kml" class="btn btn-primary btn-sm" disabled>Processar e Aplicar
+                      Rotas</button>
                   </div>
                 </div>
               </div>
-              <div id="auttran-live-panel" class="vehicle-drawer hidden" style="top:58px;bottom:auto;left:auto;right:12px;max-width:410px;">
+              <div id="auttran-live-panel" class="vehicle-drawer hidden"
+                style="top:58px;bottom:auto;left:auto;right:12px;max-width:410px;">
                 <div class="drawer-header">
                   <div>
                     <h3>Rastreamento Ao Vivo — Auttran</h3>
-                    <span class="muted" style="font-size:11.5px;">Consulta somente leitura em <code>statcarmoto.php?f=read</code> a cada 5s</span>
+                    <span class="muted" style="font-size:11.5px;">Consulta somente leitura em
+                      <code>statcarmoto.php?f=read</code> a cada 5s</span>
                   </div>
                   <button id="auttran-panel-close" class="icon-btn" title="Fechar">&times;</button>
                 </div>
                 <form id="auttran-connect-form" style="display:flex;flex-direction:column;gap:8px;">
-                  <input id="auttran-sid" type="text" value="081f3dba8d5fd9fe958ab6010c57aaac" placeholder="Cole o sid do Payload (ex: 081f3dba8d5fd...)" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" required />
+                  <input id="auttran-sid" type="text" value="081f3dba8d5fd9fe958ab6010c57aaac"
+                    placeholder="Cole o sid do Payload (ex: 081f3dba8d5fd...)"
+                    style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;"
+                    required />
                   <div style="display:grid;grid-template-columns:1fr 80px;gap:6px;">
-                    <input id="auttran-username" type="text" value="David.santos" placeholder="username" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
-                    <input id="auttran-userid" type="text" value="8" placeholder="userid" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+                    <input id="auttran-username" type="text" value="David.santos" placeholder="username"
+                      style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+                    <input id="auttran-userid" type="text" value="8" placeholder="userid"
+                      style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
                   </div>
-                  <input id="auttran-cookie" type="text" placeholder="Cookie (opcional — só se pedir sessão)" style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+                  <input id="auttran-cookie" type="text" placeholder="Cookie (opcional — só se pedir sessão)"
+                    style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;" />
                   <div style="display:flex;gap:8px;align-items:center;">
                     <button type="submit" class="btn btn-primary btn-sm">Ativar Tempo Real</button>
                     <button type="button" id="btn-auttran-stop" class="btn btn-outline btn-sm">Pausar</button>
@@ -467,12 +615,17 @@
             <div class="panel-card">
               <h3>Testar / Enviar Pacote GPS ao Vivo por IMEI (<code>POST /api/telemetry</code> ou TCP)</h3>
               <p class="muted" style="font-size:12px;margin:0 0 10px;">
-                O servidor aceita pacotes reais via <strong>TCP (portas 3329 / 9999)</strong> nos formatos Suntech ou <code>IMEI,LAT,LON,VEL,IGN</code>, e via HTTP <code>POST /api/telemetry</code>. Teste abaixo para atualizar o mapa na hora:
+                O servidor aceita pacotes reais via <strong>TCP (portas 3329 / 9999)</strong> nos formatos Suntech ou
+                <code>IMEI,LAT,LON,VEL,IGN</code>, e via HTTP <code>POST /api/telemetry</code>. Teste abaixo para
+                atualizar o mapa na hora:
               </p>
               <form id="live-test-form" class="auth-form" style="margin-top:0;">
-                <select id="live-test-imei" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);min-width:220px;"></select>
-                <input id="live-test-lat" type="text" value="-23.4810" placeholder="Latitude" style="width:110px;" required />
-                <input id="live-test-lon" type="text" value="-46.4920" placeholder="Longitude" style="width:110px;" required />
+                <select id="live-test-imei"
+                  style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);min-width:220px;"></select>
+                <input id="live-test-lat" type="text" value="-23.4810" placeholder="Latitude" style="width:110px;"
+                  required />
+                <input id="live-test-lon" type="text" value="-46.4920" placeholder="Longitude" style="width:110px;"
+                  required />
                 <input id="live-test-speed" type="number" value="62" placeholder="km/h" style="width:80px;" required />
                 <button type="submit" class="btn btn-primary btn-sm">Enviar Sinal GPS</button>
               </form>
@@ -481,10 +634,14 @@
             <div class="panel-card">
               <h3>Sincronizar Tabela do Auttran (Colar linhas com IMEI + Lat/Lon)</h3>
               <p class="muted" style="font-size:12px;margin:0 0 8px;">
-                Copie linhas da tabela do painel Auttran e cole abaixo para atualizar os veículos pelo IMEI instantaneamente:
+                Copie linhas da tabela do painel Auttran e cole abaixo para atualizar os veículos pelo IMEI
+                instantaneamente:
               </p>
-              <textarea id="auttran-paste-box" rows="2" placeholder="Cole linhas contendo IMEI (15 dígitos) e Lat/Lon (-23.xxxx -46.xxxx)..." style="width:100%;padding:7px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12px;"></textarea>
-              <button id="btn-sync-auttran" class="btn btn-outline btn-sm" style="margin-top:6px;">Sincronizar IMEIs Colados</button>
+              <textarea id="auttran-paste-box" rows="2"
+                placeholder="Cole linhas contendo IMEI (15 dígitos) e Lat/Lon (-23.xxxx -46.xxxx)..."
+                style="width:100%;padding:7px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12px;"></textarea>
+              <button id="btn-sync-auttran" class="btn btn-outline btn-sm" style="margin-top:6px;">Sincronizar IMEIs
+                Colados</button>
             </div>
           </div>
 
@@ -565,7 +722,8 @@
             <div class="info-card" style="grid-column: span 2;">
               <h4>Validador de Senha SHA-1 (<code>admin_password</code>)</h4>
               <p class="muted" style="font-size:12px;margin:0 0 8px;">
-                Valide uma senha em texto claro comparando seu hash SHA-1 com o parâmetro 94 do PDF sem armazenar senhas em texto puro.
+                Valide uma senha em texto claro comparando seu hash SHA-1 com o parâmetro 94 do PDF sem armazenar senhas
+                em texto puro.
               </p>
               <form id="sha1-test-form" class="auth-form">
                 <input id="auth-user-inp" type="text" value="admin" placeholder="Usuário" required />
@@ -604,30 +762,43 @@
         <div class="install-modal-icon">📲</div>
         <div style="flex: 1;">
           <h3 style="margin:0; font-size: 16px; color: #fff;">Instalar SRT Mapa no Celular</h3>
-          <p class="install-modal-sub" style="margin:2px 0 0; font-size: 12px; color: #94a3b8;">Aplicativo operacional nativo Santa Rita Turismo</p>
+          <p class="install-modal-sub" style="margin:2px 0 0; font-size: 12px; color: #94a3b8;">Aplicativo operacional
+            nativo Santa Rita Turismo</p>
         </div>
-        <button id="btn-close-install-modal" class="modal-close-btn" style="background:none; border:none; color:#cbd5e1; font-size:20px; cursor:pointer;">&times;</button>
+        <button id="btn-close-install-modal" class="modal-close-btn"
+          style="background:none; border:none; color:#cbd5e1; font-size:20px; cursor:pointer;">&times;</button>
       </div>
       <div class="install-modal-body">
         <div id="install-android-section" class="install-guide-block">
           <div class="install-guide-title">
-            <span class="platform-badge" style="background: rgba(34,197,94,0.18); color: #4ade80; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px;">Android</span> (Chrome / Samsung Internet)
+            <span class="platform-badge"
+              style="background: rgba(34,197,94,0.18); color: #4ade80; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px;">Android</span>
+            (Chrome / Samsung Internet)
           </div>
           <p style="margin: 8px 0; font-size: 12.5px; color: #e2e8f0; line-height: 1.45;">
             Clique no botão abaixo para adicionar o app direto na tela inicial sem barra de navegador:
           </p>
-          <button id="btn-trigger-pwa-install" class="btn btn-primary btn-block" style="width: 100%; margin-top: 6px; padding: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <button id="btn-trigger-pwa-install" class="btn btn-primary btn-block"
+            style="width: 100%; margin-top: 6px; padding: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
             <span>Instalar Aplicativo Agora</span>
           </button>
           <p style="margin-top: 8px; font-size: 11px; color: #94a3b8; line-height: 1.4;">
-            Ou toque nos <strong>três pontinhos do Chrome (⋮)</strong> no topo e escolha <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.
+            Ou toque nos <strong>três pontinhos do Chrome (⋮)</strong> no topo e escolha <strong>"Instalar
+              aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.
           </p>
         </div>
 
-        <div id="install-ios-section" class="install-guide-block" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px;">
+        <div id="install-ios-section" class="install-guide-block"
+          style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px;">
           <div class="install-guide-title">
-            <span class="platform-badge" style="background: rgba(56,189,248,0.18); color: #38bdf8; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px;">iPhone (iOS)</span> Safari
+            <span class="platform-badge"
+              style="background: rgba(56,189,248,0.18); color: #38bdf8; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 11px;">iPhone
+              (iOS)</span> Safari
           </div>
           <ol style="margin: 8px 0 0 18px; padding: 0; font-size: 12px; color: #cbd5e1; line-height: 1.55;">
             <li>Toque no botão <strong>Compartilhar</strong> do Safari (quadrado com seta apontando para cima);</li>
@@ -656,7 +827,8 @@
       <div class="author-modal-body">
         <div class="author-quote-box">
           <p style="font-size:13.5px;line-height:1.6;color:#f1f5f9;margin:0;">
-            "Este sistema foi criado por <strong>David dos Santos</strong> com dados da <strong>Auttran</strong> para facilitar o monitoramento dos veículos da Santa Rita Turismo em tempo real."
+            "Este sistema foi criado por <strong>David dos Santos</strong> com dados da <strong>Auttran</strong> para
+            facilitar o monitoramento dos veículos da Santa Rita Turismo em tempo real."
           </p>
         </div>
         <div class="author-modal-tags">
@@ -670,5 +842,5 @@
 
   <div id="toast-host"></div>
 </body>
-</html>
 
+</html>

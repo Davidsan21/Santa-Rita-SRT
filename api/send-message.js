@@ -37,7 +37,7 @@ module.exports = async function handler(req, res) {
   const imeis = String(body.imeis || body.imei || '').trim();
   const carro = String(body.carro || '').trim();
   const msg = String(body.msg || body.message || '').trim();
-  const alarme = String(body.alarme ?? 0).trim();
+  const alarme = String(body.alarme !== undefined ? body.alarme : 1).trim();
 
   if (!msg) {
     return res.status(400).json({ ok: false, error: 'O texto da mensagem é obrigatório.' });

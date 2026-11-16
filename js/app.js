@@ -338,9 +338,15 @@
       }
 
       <div class="drawer-msg-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.28);">
-        <div style="font-size:11px; font-weight:700; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          TRANSMISSÃO DIRETA AO VEÍCULO (AUTTRAN):
+        <div style="font-size:11px; font-weight:700; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            TRANSMISSÃO DIRETA AO VEÍCULO (AUTTRAN):
+          </div>
+          <label style="display:flex; align-items:center; gap:6px; font-size:11px; color:#facc15; cursor:pointer; font-weight:700; background:rgba(234,179,8,0.18); padding:3px 8px; border-radius:6px; border:1px solid rgba(234,179,8,0.4); user-select:none;">
+            <input type="checkbox" id="send-msg-alarme" checked style="accent-color:#eab308; cursor:pointer; width:14px; height:14px;" />
+            🔔 Disparar com Apito (Alarme)
+          </label>
         </div>
         <form id="send-msg-form" class="msg-form" style="display:flex; gap:8px;">
           <input id="send-msg-input" type="text" placeholder="Digite a mensagem para o Carro ${escHtml(v.prefix)}..." required autocomplete="off" style="flex:1; padding:10px 12px; font-size:13px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(15,23,42,0.85); color:#fff;" />
@@ -362,7 +368,9 @@
       e.preventDefault();
       const input = $('#send-msg-input');
       const submitBtn = $('#send-msg-btn');
+      const alarmeInput = $('#send-msg-alarme');
       const text = input.value.trim();
+      const alarmeVal = (alarmeInput && alarmeInput.checked) ? 1 : 0;
       if (!text) return;
 
       if (!v.imei) {
@@ -382,7 +390,7 @@
             imei: String(v.imei),
             carro: String(v.prefix || v.carro),
             msg: text,
-            alarme: 0
+            alarme: alarmeVal
           })
         }).catch(() => null);
 
@@ -395,15 +403,16 @@
               imei: String(v.imei),
               carro: String(v.prefix || v.carro),
               msg: text,
-              alarme: 0
+              alarme: alarmeVal
             })
           });
         }
         const data = await res.json().catch(() => ({}));
 
-        if (res.ok && data.ok) {
+        if (res && res.ok && data.ok) {
           window.SRT_SIM.sendCommandToVehicle(v.id, text);
-          showToast(`Mensagem transmitida com sucesso para o Carro ${v.prefix}! (Auttran: ${data.message || 'Enviada'})`, 'success');
+          const tagApito = alarmeVal === 1 ? ' COM APITO SONORO 🔔' : '';
+          showToast(`Mensagem${tagApito} transmitida com sucesso para o Carro ${v.prefix}! (Auttran: ${data.message || 'Enviada'})`, 'success');
           input.value = '';
         } else {
           showToast(`Falha no envio ao Carro ${v.prefix}: ${data.error || data.message || 'Erro no Auttran'}`, 'danger');

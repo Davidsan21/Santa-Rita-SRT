@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$Port = 8080,
   [int[]]$TcpPorts = @(3329, 9999),
   [string]$AuttranSid = '',
@@ -503,10 +503,11 @@ try {
         $imei = [string]$body.imei
         $carro = [string]$body.carro
         $msg = [string]$body.msg
+        $alarme = if ($null -ne $body.alarme) { [string]$body.alarme } else { '1' }
 
         $sid = if ($State.AuttranConfig.sid) { $State.AuttranConfig.sid } else { 'df070c47dff36605b50986f28413d34e' }
         $url = 'https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=msg'
-        $postData = "op=statcarmotomypost&sid=$sid&city=$($State.AuttranConfig.city)&userid=$($State.AuttranConfig.userid)&username=$($State.AuttranConfig.username)&imeis=$imei&msg=$([System.Uri]::EscapeDataString($msg))&alarme=0"
+        $postData = "op=statcarmotomypost&sid=$sid&city=$($State.AuttranConfig.city)&userid=$($State.AuttranConfig.userid)&username=$($State.AuttranConfig.username)&imeis=$imei&msg=$([System.Uri]::EscapeDataString($msg))&alarme=$alarme"
         
         $req = [System.Net.HttpWebRequest]::Create($url)
         $req.Method = 'POST'
