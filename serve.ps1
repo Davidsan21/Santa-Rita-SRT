@@ -511,6 +511,8 @@ try {
         $req = [System.Net.HttpWebRequest]::Create($url)
         $req.Method = 'POST'
         $req.ContentType = 'application/x-www-form-urlencoded; charset=UTF-8'
+        $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+        $req.Referer = 'https://santaritaturismo.auttran.com/'
         $req.Headers.Add('Cookie', "ICS$($State.AuttranConfig.city)=$sid")
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($postData)
         $req.ContentLength = $bytes.Length

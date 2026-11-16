@@ -375,7 +375,7 @@
       submitBtn.innerHTML = '<span>Enviando...</span>';
 
       try {
-        const res = await fetch('/api/send-message', {
+        let res = await fetch('/api/send-message', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -384,7 +384,21 @@
             msg: text,
             alarme: 0
           })
-        });
+        }).catch(() => null);
+
+        // Fallback automático se estiver em servidor estático local (404/offline)
+        if (!res || res.status === 404) {
+          res = await fetch('https://mapa-srt.vercel.app/api/send-message', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              imei: String(v.imei),
+              carro: String(v.prefix || v.carro),
+              msg: text,
+              alarme: 0
+            })
+          });
+        }
         const data = await res.json().catch(() => ({}));
 
         if (res.ok && data.ok) {
