@@ -308,10 +308,9 @@
         </div>
         <small class="muted">SENSOR_PORTA ${escHtml(window.SRT_DATA.get('SENSOR_PORTA'))}: ${escHtml(suntech.raw)} ${v.pontos ? `· Pontos: ${escHtml(v.pontos)}` : ''}</small>
       </div>
-      ${
-        alerts.length
-          ? `<div class="drawer-alerts">${alerts.map((a) => `<span class="pill pill-${a.severity === 'critical' || a.severity === 'danger' ? 'danger' : 'warn'}">${escHtml(a.label)}</span>`).join('')}</div>`
-          : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
+      ${alerts.length
+        ? `<div class="drawer-alerts">${alerts.map((a) => `<span class="pill pill-${a.severity === 'critical' || a.severity === 'danger' ? 'danger' : 'warn'}">${escHtml(a.label)}</span>`).join('')}</div>`
+        : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
       }
       <form id="send-msg-form" class="msg-form">
         <input id="send-msg-input" type="text" placeholder="Mensagem ao motorista/aparelho (Auttran)..." required />
@@ -388,7 +387,7 @@
     try {
       const parsed = JSON.parse(window.SRT_DATA.get('NEW_CDF_MENU'));
       if (parsed?.root?.[0]?.text) cdfMenuTitle = parsed.root[0].text;
-    } catch (e) {}
+    } catch (e) { }
     $('#cdf-menu-title').textContent = cdfMenuTitle;
 
     $('#frota-kpis').innerHTML = `
@@ -703,7 +702,7 @@
       try {
         const raw = localStorage.getItem('srt_auth_session') || sessionStorage.getItem('srt_auth_session');
         if (raw) session = JSON.parse(raw);
-      } catch (e) {}
+      } catch (e) { }
 
       if (session && session.token && session.user) {
         if (loggedUserName) loggedUserName.textContent = session.user.username || 'santarita';
@@ -815,7 +814,7 @@
       try {
         localStorage.removeItem('srt_auth_session');
         sessionStorage.removeItem('srt_auth_session');
-      } catch (e) {}
+      } catch (e) { }
       if (loginOverlay) loginOverlay.classList.remove('hidden');
       if (loginPassword) loginPassword.value = '';
       showToast('Sessão encerrada com sucesso.', 'info');
@@ -834,81 +833,6 @@
     $('#author-modal-close')?.addEventListener('click', closeAuthorModal);
     authorModal?.addEventListener('click', (e) => {
       if (e.target === authorModal) closeAuthorModal();
-    };
-
-    // ==================== INSTALAÇÃO PWA (APP NO CELULAR) ====================
-    let deferredPrompt = null;
-    const btnInstallApp = $('#btn-install-app');
-    const installModal = $('#install-modal');
-    const btnCloseInstallModal = $('#btn-close-install-modal');
-    const btnDismissInstallModal = $('#btn-dismiss-install-modal');
-    const btnTriggerPwaInstall = $('#btn-trigger-pwa-install');
-
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
-      });
-    }
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      if (btnInstallApp) btnInstallApp.style.display = 'inline-flex';
-    });
-
-    window.addEventListener('appinstalled', () => {
-      deferredPrompt = null;
-      showToast('SRT Mapa instalado com sucesso no seu aparelho!', 'success');
-    });
-
-    function openInstallModal() {
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        deferredPrompt.userChoice.then((choice) => {
-          if (choice.outcome === 'accepted') {
-            showToast('Instalando SRT Mapa no dispositivo...', 'success');
-          }
-          deferredPrompt = null;
-        });
-      } else {
-        if (installModal) installModal.classList.remove('hidden');
-      }
-    }
-
-    btnInstallApp?.addEventListener('click', openInstallModal);
-    btnTriggerPwaInstall?.addEventListener('click', () => {
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        deferredPrompt = null;
-        if (installModal) installModal.classList.add('hidden');
-      } else {
-        showToast('No Chrome, toque nos 3 pontinhos (⋮) > "Instalar aplicativo". No Safari, use o botão Compartilhar.', 'info');
-      }
-    });
-
-    btnCloseInstallModal?.addEventListener('click', () => {
-      if (installModal) installModal.classList.add('hidden');
-    });
-    btnDismissInstallModal?.addEventListener('click', () => {
-      if (installModal) installModal.classList.add('hidden');
-    });
-    installModal?.addEventListener('click', (e) => {
-      if (e.target === installModal) installModal.classList.add('hidden');
-    });
-
-    btnLogout?.addEventListener('click', performLogout);
-    $('#btn-topbar-logout')?.addEventListener('click', performLogout);
-
-    // Modal com Mensagem do Autor (David dos Santos)
-    const authorModal = $('#author-modal');
-    const openAuthorModal = () => authorModal?.classList.remove('hidden');
-    const closeAuthorModal = () => authorModal?.classList.add('hidden');
-
-    $('#author-credits-card')?.addEventListener('click', openAuthorModal);
-    $('#btn-author-collapsed')?.addEventListener('click', openAuthorModal);
-    $('#author-modal-close')?.addEventListener('click', closeAuthorModal);
-    authorModal?.addEventListener('click', (e) => {
-      if (e.target === authorModal) closeAuthorModal();
     });
 
     // ==================== INSTALAÇÃO PWA (APP NO CELULAR) ====================
@@ -921,7 +845,7 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('/sw.js').catch(() => { });
       });
     }
 
@@ -984,7 +908,7 @@
     toggleSidebarBtn.addEventListener('click', () => {
       const collapsed = appShell.classList.toggle('sidebar-collapsed');
       toggleSidebarBtn.innerHTML = collapsed ? '&#187;' : '&#171;';
-      try { localStorage.setItem('srt_sidebar_collapsed', collapsed ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem('srt_sidebar_collapsed', collapsed ? '1' : '0'); } catch (e) { }
       window.SRT_MAP.invalidate();
     });
 
@@ -1044,7 +968,7 @@
         city: 'SANTARITATURISMO',
         enabled: true
       }));
-    } catch (e) {}
+    } catch (e) { }
 
     // Controles do mapa
     window.SRT_MAP.init('srt-map-canvas', onSelectVehicle);
@@ -1290,9 +1214,9 @@
         const a =
           Math.sin(dLat / 2) * Math.sin(dLat / 2) +
           Math.cos((traversed[i][0] * Math.PI) / 180) *
-            Math.cos((traversed[i + 1][0] * Math.PI) / 180) *
-            Math.sin(dLon / 2) *
-            Math.sin(dLon / 2);
+          Math.cos((traversed[i + 1][0] * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
         kmPercorrido += 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       }
 
@@ -1497,9 +1421,9 @@
         const a =
           Math.sin(dLat / 2) * Math.sin(dLat / 2) +
           Math.cos((lat1 * Math.PI) / 180) *
-            Math.cos((lat2 * Math.PI) / 180) *
-            Math.sin(dLon / 2) *
-            Math.sin(dLon / 2);
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         tot += R * c;
       }
@@ -1650,7 +1574,7 @@
         await window.SRT_SIM.configureAuttran({ enabled: false });
         $('#auttran-connect-status').innerHTML = '<span class="pill pill-muted">Sincronização pausada.</span>';
         showToast('Sincronização Auttran pausada', 'info');
-      } catch (e) {}
+      } catch (e) { }
     });
 
     // Ativação automática inicial do rastreamento ao vivo Auttran
@@ -1663,7 +1587,7 @@
           username: 'David.santos',
           userid: '8',
           city: 'SANTARITATURISMO'
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }, 1200);
 
