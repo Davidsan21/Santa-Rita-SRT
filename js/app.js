@@ -733,9 +733,8 @@
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('srt_theme', next);
       const styleSel = $('#map-style-select');
-      if (styleSel && styleSel.value !== 'satellite') {
-        const isHere = styleSel.value.startsWith('traffic_here');
-        styleSel.value = isHere ? (next === 'dark' ? 'traffic_here_night' : 'traffic_here') : (next === 'dark' ? 'dark' : 'voyager');
+      if (styleSel && styleSel.value !== 'satellite' && styleSel.value !== 'streets' && styleSel.value !== 'topo') {
+        styleSel.value = next === 'dark' ? 'dark' : 'voyager';
         window.SRT_MAP.setTileStyle(styleSel.value);
       }
     });

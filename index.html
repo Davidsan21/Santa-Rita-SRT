@@ -28,9 +28,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="js/params-data.js?v=17" defer></script>
   <script src="js/kml-routes-data.js?v=17" defer></script>
-  <script src="js/fleet-sim.js?v=19" defer></script>
-  <script src="js/map-view.js?v=19" defer></script>
-  <script src="js/app.js?v=19" defer></script>
+  <script src="js/fleet-sim.js?v=20" defer></script>
+  <script src="js/map-view.js?v=20" defer></script>
+  <script src="js/app.js?v=20" defer></script>
 </head>
 
 <body>
@@ -331,12 +331,12 @@
                     <line x1="16" y1="6" x2="16" y2="22" />
                   </svg>
                   <select id="map-style-select" title="Estilo / Camada do Mapa">
-                    <option value="traffic_here">Trânsito (HERE)</option>
-                    <option value="traffic_here_night">Trânsito Noite</option>
-                    <option value="voyager">Moderno</option>
-                    <option value="osm">OSM Padrão</option>
+                    <option value="voyager" selected>Moderno</option>
                     <option value="dark">Escuro CCO</option>
-                    <option value="satellite">Satélite</option>
+                    <option value="streets">Ruas & Rodovias</option>
+                    <option value="osm">Claro (Positron)</option>
+                    <option value="satellite">Satélite HD</option>
+                    <option value="topo">Topográfico</option>
                   </select>
                 </div>
                 <button id="btn-replay-mode" class="floating-btn floating-btn-accent" title="Abrir Replay Histórico">

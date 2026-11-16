@@ -47,39 +47,39 @@ window.SRT_MAP = (function () {
   }
 
   const TILE_PRESETS = {
-    traffic_here: {
-      url: 'https://ts{s}.amm.auttran.com/cacheserver.php?s={s}&base=traffic&type=traffictile&mapID=newest&scheme=normal.traffic.day&z={z}&x={x}&y={y}',
-      attr: '&copy; HERE Traffic / Auttran | SRT OpsMap',
-      subdomains: ['1', '2', '3', '4'],
-      cls: ''
-    },
-    traffic_here_night: {
-      url: 'https://ts{s}.amm.auttran.com/cacheserver.php?s={s}&base=traffic&type=traffictile&mapID=newest&scheme=normal.traffic.night&z={z}&x={x}&y={y}',
-      attr: '&copy; HERE Traffic / Auttran | SRT OpsMap',
-      subdomains: ['1', '2', '3', '4'],
-      cls: ''
-    },
     voyager: {
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attr: '&copy; OpenStreetMap | SRT OpsMap',
-      subdomains: ['a', 'b', 'c'],
+      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      attr: '&copy; CARTO &copy; OpenStreetMap | SRT OpsMap',
+      subdomains: ['a', 'b', 'c', 'd'],
       cls: 'map-style-clean'
     },
-    osm: {
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attr: '&copy; OpenStreetMap | SRT OpsMap',
-      subdomains: ['a', 'b', 'c'],
+    dark: {
+      url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      attr: '&copy; CARTO &copy; OpenStreetMap | SRT OpsMap',
+      subdomains: ['a', 'b', 'c', 'd'],
+      cls: 'map-style-dark'
+    },
+    streets: {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      attr: '&copy; Esri World Street Map | SRT OpsMap',
+      subdomains: [],
       cls: ''
     },
-    dark: {
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attr: '&copy; OpenStreetMap | SRT OpsMap',
-      subdomains: ['a', 'b', 'c'],
-      cls: 'map-style-dark'
+    osm: {
+      url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+      attr: '&copy; CARTO &copy; OpenStreetMap | SRT OpsMap',
+      subdomains: ['a', 'b', 'c', 'd'],
+      cls: ''
     },
     satellite: {
       url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      attr: '&copy; Esri | SRT OpsMap',
+      attr: '&copy; Esri World Imagery | SRT OpsMap',
+      subdomains: [],
+      cls: ''
+    },
+    topo: {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      attr: '&copy; Esri Topo | SRT OpsMap',
       subdomains: [],
       cls: ''
     }
@@ -144,7 +144,10 @@ window.SRT_MAP = (function () {
 
   function setTileStyle(styleName) {
     if (!map || usingFallback) return;
-    const preset = TILE_PRESETS[styleName] || TILE_PRESETS.traffic_here;
+    let actualName = styleName;
+    if (actualName === 'traffic_here') actualName = 'voyager';
+    if (actualName === 'traffic_here_night') actualName = 'dark';
+    const preset = TILE_PRESETS[actualName] || TILE_PRESETS.voyager;
     const container = document.getElementById('srt-map-canvas');
     if (container) {
       container.classList.remove('map-style-clean', 'map-style-dark');
@@ -176,7 +179,9 @@ window.SRT_MAP = (function () {
       zoomControl: true
     });
 
-    setTileStyle('traffic_here');
+    const savedTheme = localStorage.getItem('srt_theme') || 'dark';
+    const initialStyle = savedTheme === 'dark' ? 'dark' : 'voyager';
+    setTileStyle(initialStyle);
     drawOverlays();
     updateVehicles(onSelectVehicle);
   }
