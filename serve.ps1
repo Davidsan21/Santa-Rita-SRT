@@ -462,6 +462,77 @@ try {
       continue
     }
 
+    if ($ReqPath -eq '/api/auth' -and $Ctx.Request.HttpMethod -eq 'POST') {
+      try {
+        $sr = New-Object System.IO.StreamReader($Ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+        $body = ($sr.ReadToEnd()) | ConvertFrom-Json
+        $u = [string]$body.username.Trim().ToLower()
+        $p = [string]$body.password.Trim()
+
+        $isOk = ($u -eq 'santarita' -and ($p -eq 'santarita22' -or $p -eq 'santarita')) -or
+                ($u -eq 'david.santos' -and ($p -eq 'santarita22' -or $p -eq 'santarita')) -or
+                ($u -eq 'david' -and ($p -eq 'santarita22' -or $p -eq 'santarita')) -or
+                ($u -eq 'admin' -and ($p -eq 'santarita22' -or $p -eq 'santarita'))
+
+        if ($isOk) {
+          Send-Json -Ctx $Ctx -Obj @{
+            ok = $true
+            token = "srt_local_$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
+            user = @{
+              username = $u
+              role = 'admin'
+            }
+            source = 'local_server'
+          }
+        } else {
+          Send-Json -Ctx $Ctx -StatusCode 401 -Obj @{
+            ok = $false
+            error = 'Usuário ou senha incorretos. Utilize santarita / santarita22'
+          }
+        }
+      } catch {
+        Send-Json -Ctx $Ctx -StatusCode 400 -Obj @{ ok = $false; error = $_.Exception.Message }
+      }
+      continue
+    }
+
+    if ($ReqPath -eq '/api/send-message' -and $Ctx.Request.HttpMethod -eq 'POST') {
+      try {
+        $sr = New-Object System.IO.StreamReader($Ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+        $body = ($sr.ReadToEnd()) | ConvertFrom-Json
+        $imei = [string]$body.imei
+        $carro = [string]$body.carro
+        $msg = [string]$body.msg
+
+        $sid = if ($State.AuttranConfig.sid) { $State.AuttranConfig.sid } else { 'df070c47dff36605b50986f28413d34e' }
+        $url = 'https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=msg'
+        $postData = "op=statcarmotomypost&sid=$sid&city=$($State.AuttranConfig.city)&userid=$($State.AuttranConfig.userid)&username=$($State.AuttranConfig.username)&imeis=$imei&msg=$([System.Uri]::EscapeDataString($msg))&alarme=0"
+        
+        $req = [System.Net.HttpWebRequest]::Create($url)
+        $req.Method = 'POST'
+        $req.ContentType = 'application/x-www-form-urlencoded; charset=UTF-8'
+        $req.Headers.Add('Cookie', "ICS$($State.AuttranConfig.city)=$sid")
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($postData)
+        $req.ContentLength = $bytes.Length
+        $os = $req.GetRequestStream()
+        $os.Write($bytes, 0, $bytes.Length)
+        $os.Close()
+
+        $resp = $req.GetResponse()
+        $rs = New-Object System.IO.StreamReader($resp.GetResponseStream())
+        $respText = $rs.ReadToEnd()
+        $rs.Close()
+        $resp.Close()
+
+        $respObj = $respText | ConvertFrom-Json
+        Add-ServerLog -Level 'NOTICE' -Source 'MSG:DISPATCH' -Message "Mensagem para Carro $carro (IMEI $imei): '$msg' -> Status: $($respObj.message)"
+        Send-Json -Ctx $Ctx -Obj @{ ok = [bool]$respObj.success; message = $respObj.message; carro = $carro; imei = $imei }
+      } catch {
+        Send-Json -Ctx $Ctx -StatusCode 500 -Obj @{ ok = $false; error = $_.Exception.Message }
+      }
+      continue
+    }
+
     $TrimPath = $ReqPath.TrimStart('/')
     if ([string]::IsNullOrWhiteSpace($TrimPath)) { $TrimPath = "index.html" }
 

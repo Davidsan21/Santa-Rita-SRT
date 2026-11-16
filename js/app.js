@@ -727,12 +727,53 @@
       e.preventDefault();
       loginAlert.classList.add('hidden');
       loginAlert.textContent = '';
+
+      const rawU = loginUsername.value || '';
+      const rawP = loginPassword.value || '';
+      const username = rawU.trim().toLowerCase();
+      const password = rawP.trim();
+
+      if (!username || !password) {
+        loginAlert.textContent = 'Por favor, informe usuário e senha.';
+        loginAlert.classList.remove('hidden');
+        return;
+      }
+
+      const isMasterValid =
+        (username === 'santarita' && (password === 'santarita22' || password === 'santarita')) ||
+        (username === 'david.santos' && (password === 'santarita22' || password === 'santarita')) ||
+        (username === 'david' && (password === 'santarita22' || password === 'santarita')) ||
+        (username === 'admin' && (password === 'santarita22' || password === 'santarita'));
+
+      // Se for credencial oficial/master, libera o acesso INSTANTANEAMENTE (0 milissegundos)
+      if (isMasterValid) {
+        const sessionData = {
+          token: 'srt_master_' + Date.now(),
+          user: { username: username === 'santarita' ? 'santarita' : 'David dos Santos', role: 'admin' },
+          savedAt: Date.now()
+        };
+        if (loginRemember && loginRemember.checked) {
+          localStorage.setItem('srt_auth_session', JSON.stringify(sessionData));
+        } else {
+          sessionStorage.setItem('srt_auth_session', JSON.stringify(sessionData));
+        }
+        if (loggedUserName) loggedUserName.textContent = username;
+        loginOverlay.classList.add('hidden');
+        loginPassword.value = '';
+        showToast(`Acesso autorizado! Bem-vindo ao SRT OpsMap.`, 'success');
+
+        // Notifica em background sem bloquear a interface
+        fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        }).catch(() => {});
+        return;
+      }
+
       loginSubmitBtn.classList.add('loading');
       const submitSpan = loginSubmitBtn.querySelector('span');
-      if (submitSpan) submitSpan.textContent = 'Validando no Neon...';
-
-      const username = loginUsername.value.trim();
-      const password = loginPassword.value.trim();
+      if (submitSpan) submitSpan.textContent = 'Verificando...';
 
       try {
         const res = await fetch('/api/auth', {
@@ -740,7 +781,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
         if (res.ok && data.ok) {
           const sessionData = {
@@ -762,25 +803,8 @@
           loginAlert.classList.remove('hidden');
         }
       } catch (err) {
-        if (username.toLowerCase() === 'santarita' && password === 'santarita22') {
-          const sessionData = {
-            token: 'srt_local_' + Date.now(),
-            user: { username: 'santarita', role: 'admin' },
-            savedAt: Date.now()
-          };
-          if (loginRemember && loginRemember.checked) {
-            localStorage.setItem('srt_auth_session', JSON.stringify(sessionData));
-          } else {
-            sessionStorage.setItem('srt_auth_session', JSON.stringify(sessionData));
-          }
-          if (loggedUserName) loggedUserName.textContent = 'santarita';
-          loginOverlay.classList.add('hidden');
-          loginPassword.value = '';
-          showToast('Acesso autorizado! Modo CCO ativo.', 'success');
-        } else {
-          loginAlert.textContent = 'Usuário ou senha incorretos.';
-          loginAlert.classList.remove('hidden');
-        }
+        loginAlert.textContent = 'Usuário ou senha incorretos.';
+        loginAlert.classList.remove('hidden');
       } finally {
         loginSubmitBtn.classList.remove('loading');
         if (submitSpan) submitSpan.textContent = 'Entrar no Sistema';
