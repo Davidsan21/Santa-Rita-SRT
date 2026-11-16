@@ -314,8 +314,10 @@
           : '<div class="drawer-alerts"><span class="pill pill-ok">Aparelho comunicando normalmente dentro dos parâmetros</span></div>'
       }
       <form id="send-msg-form" class="msg-form">
-        <input id="send-msg-input" type="text" placeholder="Comando/mensagem (Canal CCO Auttran)..." required />
-        <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
+        <input id="send-msg-input" type="text" placeholder="Mensagem ao motorista/aparelho (Auttran)..." required />
+        <button id="send-msg-btn" type="submit" class="btn btn-primary btn-sm">
+          <span>Enviar</span>
+        </button>
       </form>
     `;
 
@@ -325,14 +327,48 @@
       renderMapSidebar();
     });
 
-    $('#send-msg-form')?.addEventListener('submit', (e) => {
+    $('#send-msg-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const input = $('#send-msg-input');
+      const submitBtn = $('#send-msg-btn');
       const text = input.value.trim();
       if (!text) return;
-      window.SRT_SIM.sendCommandToVehicle(v.id, text);
-      showToast(`Aviso: O disparo de comandos diretos ao terminal físico requer o canal CCO Auttran ativo. O sistema está operando em modo telemetria em tempo real.`, 'warn');
-      input.value = '';
+
+      if (!v.imei) {
+        showToast(`Carro ${v.prefix} não possui IMEI cadastrado para envio.`, 'danger');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      const originalHtml = submitBtn.innerHTML;
+      submitBtn.innerHTML = '<span>Enviando...</span>';
+
+      try {
+        const res = await fetch('/api/send-message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imei: v.imei,
+            carro: v.prefix,
+            msg: text,
+            alarme: 0
+          })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.ok) {
+          window.SRT_SIM.sendCommandToVehicle(v.id, text);
+          showToast(`Mensagem enviada com sucesso para o Carro ${v.prefix}! (Auttran: ${data.message || 'Enviada'})`, 'success');
+          input.value = '';
+        } else {
+          showToast(`Falha no envio ao Carro ${v.prefix}: ${data.error || 'Erro no Auttran'}`, 'danger');
+        }
+      } catch (err) {
+        showToast(`Erro ao conectar com API de envio: ${err.message}`, 'danger');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalHtml;
+      }
     });
 
     window.SRT_SIM.lookupStreetName(v.lat, v.lng).then((street) => {
@@ -760,6 +796,81 @@
       if (loginPassword) loginPassword.value = '';
       showToast('Sessão encerrada com sucesso.', 'info');
     };
+
+    btnLogout?.addEventListener('click', performLogout);
+    $('#btn-topbar-logout')?.addEventListener('click', performLogout);
+
+    // Modal com Mensagem do Autor (David dos Santos)
+    const authorModal = $('#author-modal');
+    const openAuthorModal = () => authorModal?.classList.remove('hidden');
+    const closeAuthorModal = () => authorModal?.classList.add('hidden');
+
+    $('#author-credits-card')?.addEventListener('click', openAuthorModal);
+    $('#btn-author-collapsed')?.addEventListener('click', openAuthorModal);
+    $('#author-modal-close')?.addEventListener('click', closeAuthorModal);
+    authorModal?.addEventListener('click', (e) => {
+      if (e.target === authorModal) closeAuthorModal();
+    };
+
+    // ==================== INSTALAÇÃO PWA (APP NO CELULAR) ====================
+    let deferredPrompt = null;
+    const btnInstallApp = $('#btn-install-app');
+    const installModal = $('#install-modal');
+    const btnCloseInstallModal = $('#btn-close-install-modal');
+    const btnDismissInstallModal = $('#btn-dismiss-install-modal');
+    const btnTriggerPwaInstall = $('#btn-trigger-pwa-install');
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (btnInstallApp) btnInstallApp.style.display = 'inline-flex';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      showToast('SRT Mapa instalado com sucesso no seu aparelho!', 'success');
+    });
+
+    function openInstallModal() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then((choice) => {
+          if (choice.outcome === 'accepted') {
+            showToast('Instalando SRT Mapa no dispositivo...', 'success');
+          }
+          deferredPrompt = null;
+        });
+      } else {
+        if (installModal) installModal.classList.remove('hidden');
+      }
+    }
+
+    btnInstallApp?.addEventListener('click', openInstallModal);
+    btnTriggerPwaInstall?.addEventListener('click', () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt = null;
+        if (installModal) installModal.classList.add('hidden');
+      } else {
+        showToast('No Chrome, toque nos 3 pontinhos (⋮) > "Instalar aplicativo". No Safari, use o botão Compartilhar.', 'info');
+      }
+    });
+
+    btnCloseInstallModal?.addEventListener('click', () => {
+      if (installModal) installModal.classList.add('hidden');
+    });
+    btnDismissInstallModal?.addEventListener('click', () => {
+      if (installModal) installModal.classList.add('hidden');
+    });
+    installModal?.addEventListener('click', (e) => {
+      if (e.target === installModal) installModal.classList.add('hidden');
+    });
 
     btnLogout?.addEventListener('click', performLogout);
     $('#btn-topbar-logout')?.addEventListener('click', performLogout);
