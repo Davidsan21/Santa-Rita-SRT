@@ -533,11 +533,30 @@ window.SRT_SIM = (function () {
     if (pkt.soq !== undefined) v.soq = Number(pkt.soq);
     if (pkt.avl) v.avl = pkt.avl;
     if (pkt.pos) v.pos = pkt.pos;
-    if (pkt.cliente !== undefined) v.cliente = pkt.cliente;
-    if (pkt.linha !== undefined) v.linha = pkt.linha;
-    if (pkt.tipo !== undefined) {
+    if (pkt.cliente) {
+      v.cliente = pkt.cliente;
+    } else {
+      // Fallback inteligente para escala programada do veículo
+      const allTrips = window.SRT_TRIPS_DATA || [];
+      const scheduled = allTrips.find((t) => String(t.carro) === String(v.prefix || v.carro) && (t.status === 'Iniciada' || t.status === 'Programada'));
+      if (scheduled) {
+        v.cliente = scheduled.cliente || v.cliente;
+        if (!v.linha) v.linha = scheduled.linha || '';
+        if (!v.driver) v.driver = scheduled.motorista || '';
+        v.inTrip = true;
+      } else {
+        v.cliente = pkt.cliente !== undefined ? pkt.cliente : v.cliente;
+      }
+    }
+    if (pkt.linha) v.linha = pkt.linha;
+    if (pkt.tipo !== undefined && pkt.tipo && pkt.tipo !== '[sem viagem]') {
       v.tipo = pkt.tipo;
-      v.inTrip = v.tipo && v.tipo !== '[sem viagem]';
+      v.inTrip = true;
+    } else if (v.inTrip && v.cliente) {
+      v.tipo = 'linha';
+    } else if (pkt.tipo) {
+      v.tipo = pkt.tipo;
+      v.inTrip = false;
     }
     if (pkt.passageiros !== undefined) v.passageiros = Number(pkt.passageiros);
     if (pkt.capac !== undefined && Number(pkt.capac) > 0) v.capac = Number(pkt.capac);
