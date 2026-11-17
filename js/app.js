@@ -797,11 +797,6 @@
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('srt_theme', next);
-      const styleSel = $('#map-style-select');
-      if (styleSel && styleSel.value !== 'satellite' && styleSel.value !== 'streets' && styleSel.value !== 'traffic_sat') {
-        styleSel.value = next === 'dark' ? 'dark' : 'traffic';
-        window.SRT_MAP.setTileStyle(styleSel.value);
-      }
     });
 
     // ==================== CONTROLE DE ACESSO / LOGIN (NEON CLOUD) ====================
@@ -1099,7 +1094,8 @@
       window.SRT_MAP.setSearch(e.target.value, onSelectVehicle);
       renderMapSidebar();
     });
-    $('#map-style-select').addEventListener('change', (e) => {
+    $('#map-style-select')?.addEventListener('change', (e) => {
+      localStorage.setItem('srt_map_style', e.target.value);
       window.SRT_MAP.setTileStyle(e.target.value);
     });
     $('#btn-fit-all').addEventListener('click', () => {

@@ -1244,6 +1244,8 @@ input, select, textarea {
 }
 
 #srt-map-canvas {
+  position: absolute;
+  inset: 0;
   height: 100%;
   width: 100%;
 }

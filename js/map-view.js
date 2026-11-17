@@ -159,7 +159,14 @@ window.SRT_MAP = (function () {
     }
     if (!tileLayer || tileLayer._url !== preset.url) {
       if (tileLayer) map.removeLayer(tileLayer);
-      const opts = { maxZoom: 19, attribution: preset.attr, referrerPolicy: 'no-referrer' };
+      const opts = {
+        maxZoom: 19,
+        attribution: preset.attr,
+        referrerPolicy: 'no-referrer',
+        keepBuffer: 6,
+        updateWhenIdle: false,
+        updateWhenZooming: true
+      };
       if (preset.subdomains && preset.subdomains.length) opts.subdomains = preset.subdomains;
       tileLayer = window.L.tileLayer(preset.url, opts);
       tileLayer.addTo(map);
@@ -183,11 +190,32 @@ window.SRT_MAP = (function () {
       zoomControl: true
     });
 
-    const savedTheme = localStorage.getItem('srt_theme') || 'dark';
-    const initialStyle = savedTheme === 'dark' ? 'dark' : 'traffic';
-    setTileStyle(initialStyle);
+    // Mantém sempre o mapa que o operador escolher (padrão: Trânsito Google em Tempo Real)
+    // NUNCA mais força o mapa cinza no F5!
+    const savedStyle = localStorage.getItem('srt_map_style') || 'traffic';
+    setTileStyle(savedStyle);
+    const styleSel = document.getElementById('map-style-select');
+    if (styleSel) styleSel.value = savedStyle;
+
     drawOverlays();
     updateVehicles(onSelectVehicle);
+
+    // Observer de redimensionamento contínuo: elimina 100% de cortes e áreas cinzas
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        if (map) map.invalidateSize();
+      });
+      ro.observe(container);
+    }
+
+    window.addEventListener('resize', () => {
+      if (map) map.invalidateSize();
+    });
+
+    setTimeout(() => { if (map) map.invalidateSize(); }, 80);
+    setTimeout(() => { if (map) map.invalidateSize(); }, 250);
+    setTimeout(() => { if (map) map.invalidateSize(); }, 600);
+    setTimeout(() => { if (map) map.invalidateSize(); }, 1200);
   }
 
   function setTomTomKey(apiKey) {
