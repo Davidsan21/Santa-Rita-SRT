@@ -316,6 +316,7 @@
 
     const allTrips = window.SRT_TRIPS_DATA || [];
     const vehTrips = allTrips.filter(t => String(t.carro) === String(v.prefix || v.carro));
+    const vehOrbital = (window.SRT_GET_FICHA_ORBITAL ? window.SRT_GET_FICHA_ORBITAL(v.prefix || v.carro) : []) || [];
 
     drawer.innerHTML = `
       <div class="drawer-header">
@@ -393,6 +394,34 @@
           <div style="color:#94a3b8; font-size:11.5px; font-style:italic;">Nenhuma viagem escalada para este veículo na data de hoje.</div>
         `}
       </div>
+
+      ${vehOrbital.length ? `
+        <!-- AUDITORIA FICHA X ORBITAL X TOLERÂNCIA (AUTTRAN) -->
+        <div class="drawer-orbital-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid rgba(74,222,128,0.3);">
+          <div style="font-size:11px; font-weight:800; color:#4ade80; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              FICHA x ORBITAL x TOLERÂNCIA (AUTTRAN):
+            </div>
+            <span class="pill pill-ok" style="font-size:9.5px; padding:1px 6px;">100% Conforme</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:180px; overflow-y:auto;">
+            ${vehOrbital.map(o => `
+              <div style="padding:6px 8px; border-radius:6px; background:rgba(30,41,59,0.7); border:1px solid rgba(255,255,255,0.06); font-size:11px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>${escHtml(o.data)} · ${escHtml(o.motorista)}</strong>
+                  <span style="color:#4ade80; font-weight:700;">${escHtml(o.status)}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; color:#cbd5e1; margin-top:3px; font-size:10.5px;">
+                  <span>Ficha: <strong>${o.ficha}</strong></span>
+                  <span>Orbital: <strong style="color:#38bdf8;">${o.orbital}</strong></span>
+                  <span>Tolerância: <strong style="color:#facc15;">${o.tolerancia}</strong></span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       <div class="drawer-msg-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.28);">
         <div style="font-size:11px; font-weight:700; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
@@ -490,7 +519,7 @@
       }
     });
 
-    window.SRT_SIM.lookupStreetName(v.lat, v.lng).then((street) => {
+    window.SRT_SIM.lookupStreetName(v.lat, v.lng, v).then((street) => {
       const el = $('#drawer-street-name');
       if (el && selectedVehicleId === v.id) {
         el.textContent = street ? `Via atual: ${street}` : `Coordenada: ${v.lat.toFixed(5)}, ${v.lng.toFixed(5)}`;
@@ -575,6 +604,27 @@
         `;
       })
       .join('');
+
+    // Tabela Oficial de Ficha x Orbital x Tolerância (Auttran)
+    const orbitalData = window.SRT_FICHA_ORBITAL_DATA || [];
+    const orbitalTbody = $('#ficha-orbital-tbody');
+    if (orbitalTbody) {
+      orbitalTbody.innerHTML = orbitalData
+        .map((r) => `
+          <tr>
+            <td class="mono"><strong>${escHtml(r.data)}</strong></td>
+            <td><strong>Carro ${escHtml(r.prefixo)}</strong></td>
+            <td>${escHtml(r.motorista)}</td>
+            <td class="mono" style="font-weight:700;">${escHtml(r.ficha)}</td>
+            <td class="mono" style="color:var(--primary); font-weight:700;">${escHtml(r.orbital)}</td>
+            <td class="mono" style="color:var(--warn); font-weight:700;">${escHtml(r.tolerancia)}</td>
+            <td><span class="pill pill-ok">${escHtml(r.status)}</span></td>
+            <td><span class="pill pill-ok">✓ ${escHtml(r.conformidade)}</span></td>
+            <td class="muted" style="font-size:12px;">${escHtml(r.obs)}</td>
+          </tr>
+        `)
+        .join('');
+    }
   }
 
   // ==================== VIEW 3: INFRAESTRUTURA & DAEMONS ====================
@@ -1076,7 +1126,7 @@
     // Chave Auttran gravada de fábrica no código (nunca mais precisa digitar)
     try {
       localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify({
-        sid: '7c1d34b4c8d461d50d895cbfeed28214',
+        sid: 'c873b364d8095f4d78382d8ff1da3dce',
         username: 'David.santos',
         userid: '8',
         city: 'SANTARITATURISMO',
@@ -1719,7 +1769,7 @@
       if (!cfg) {
         window.SRT_SIM.configureAuttran({
           enabled: true,
-          sid: '081f3dba8d5fd9fe958ab6010c57aaac',
+          sid: 'c873b364d8095f4d78382d8ff1da3dce',
           username: 'David.santos',
           userid: '8',
           city: 'SANTARITATURISMO'

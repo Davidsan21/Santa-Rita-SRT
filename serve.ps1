@@ -362,6 +362,32 @@ try {
       continue
     }
 
+    if ($ReqPath -eq '/api/auttran-sync') {
+      try {
+        if ($Ctx.Request.HttpMethod -eq 'POST') {
+          $sr = New-Object System.IO.StreamReader($Ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+          $bText = $sr.ReadToEnd()
+          if (-not [string]::IsNullOrWhiteSpace($bText)) {
+            $bJson = $bText | ConvertFrom-Json
+            if ($bJson.sid) { $State.AuttranConfig.sid = [string]$bJson.sid }
+            if ($bJson.cookie) { $State.AuttranConfig.cookie = [string]$bJson.cookie }
+          }
+        }
+        Invoke-AuttranSync -SharedState $State
+        $updatesList = @($State.LiveUpdates.Values)
+        Send-Json -Ctx $Ctx -Obj @{
+          ok        = [string]::IsNullOrWhiteSpace($State.AuttranConfig.lastError)
+          lastSync  = $State.AuttranConfig.lastSync
+          lastTotal = $State.AuttranConfig.lastTotal
+          lastError = $State.AuttranConfig.lastError
+          updates   = $updatesList
+        }
+      } catch {
+        Send-Json -Ctx $Ctx -StatusCode 502 -Obj @{ ok = $false; lastError = $_.Exception.Message }
+      }
+      continue
+    }
+
     if ($ReqPath -eq '/api/auttran-config' -and $Ctx.Request.HttpMethod -eq 'POST') {
       try {
         $sr = New-Object System.IO.StreamReader($Ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
@@ -505,7 +531,7 @@ try {
         $msg = [string]$body.msg
         $alarme = if ($null -ne $body.alarme) { [string]$body.alarme } else { '1' }
 
-        $sid = if ($State.AuttranConfig.sid) { $State.AuttranConfig.sid } else { '7c1d34b4c8d461d50d895cbfeed28214' }
+        $sid = if ($State.AuttranConfig.sid) { $State.AuttranConfig.sid } else { 'c873b364d8095f4d78382d8ff1da3dce' }
         $url = 'https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=msg'
         $postData = "op=statcarmotomypost&sid=$sid&city=$($State.AuttranConfig.city)&userid=$($State.AuttranConfig.userid)&username=$($State.AuttranConfig.username)&imeis=$imei&msg=$([System.Uri]::EscapeDataString($msg))&alarme=$alarme"
         
@@ -536,22 +562,29 @@ try {
       continue
     }
 
-    $TrimPath = $ReqPath.TrimStart('/')
-    if ([string]::IsNullOrWhiteSpace($TrimPath)) { $TrimPath = "index.html" }
+    try {
+      $TrimPath = $ReqPath.TrimStart('/')
+      if ([string]::IsNullOrWhiteSpace($TrimPath)) { $TrimPath = "index.html" }
 
-    $SafePath = [System.IO.Path]::GetFullPath((Join-Path $Root $TrimPath))
-    if (-not $SafePath.StartsWith($Root, [System.StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $SafePath -PathType Leaf)) {
-      $Ctx.Response.StatusCode = 404
+      $SafePath = [System.IO.Path]::GetFullPath((Join-Path $Root $TrimPath))
+      if (-not $SafePath.StartsWith($Root, [System.StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $SafePath -PathType Leaf)) {
+        $Ctx.Response.StatusCode = 404
+        $Ctx.Response.Close()
+        continue
+      }
+
+      $Ext = [System.IO.Path]::GetExtension($SafePath).ToLowerInvariant()
+      $Ctx.Response.ContentType = if ($MimeTypes.ContainsKey($Ext)) { $MimeTypes[$Ext] } else { "application/octet-stream" }
+      $Bytes = [System.IO.File]::ReadAllBytes($SafePath)
+      $Ctx.Response.ContentLength64 = $Bytes.Length
+      $Ctx.Response.OutputStream.Write($Bytes, 0, $Bytes.Length)
       $Ctx.Response.Close()
-      continue
+    } catch {
+      try {
+        $Ctx.Response.StatusCode = 500
+        $Ctx.Response.Close()
+      } catch {}
     }
-
-    $Ext = [System.IO.Path]::GetExtension($SafePath).ToLowerInvariant()
-    $Ctx.Response.ContentType = if ($MimeTypes.ContainsKey($Ext)) { $MimeTypes[$Ext] } else { "application/octet-stream" }
-    $Bytes = [System.IO.File]::ReadAllBytes($SafePath)
-    $Ctx.Response.ContentLength64 = $Bytes.Length
-    $Ctx.Response.OutputStream.Write($Bytes, 0, $Bytes.Length)
-    $Ctx.Response.Close()
   }
 } finally {
   $Listener.Stop()

@@ -1619,3 +1619,113 @@ window.SRT_TRIPS_DATA = [
     "tempo": "00:50:00"
   }
 ];
+
+/**
+ * Relatório Oficial de Ficha x Orbital x Tolerância (Auttran / Cittati)
+ * Apuração de Pontualidade e Recolhimento de Linhas
+ */
+window.SRT_FICHA_ORBITAL_DATA = [
+  {
+    "data": "30/10/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "21:10",
+    "orbital": "20:22",
+    "tolerancia": "20:32",
+    "diffMin": -48,
+    "status": "Adiantado (-48 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "31/10/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "21:10",
+    "orbital": "20:31",
+    "tolerancia": "20:41",
+    "diffMin": -39,
+    "status": "Adiantado (-39 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "01/11/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "20:55",
+    "orbital": "20:13",
+    "tolerancia": "20:23",
+    "diffMin": -42,
+    "status": "Adiantado (-42 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "02/11/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "20:45",
+    "orbital": "20:16",
+    "tolerancia": "20:26",
+    "diffMin": -29,
+    "status": "Adiantado (-29 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "03/11/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "21:10",
+    "orbital": "20:36",
+    "tolerancia": "20:46",
+    "diffMin": -34,
+    "status": "Adiantado (-34 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "05/11/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "21:10",
+    "orbital": "20:32",
+    "tolerancia": "20:42",
+    "diffMin": -38,
+    "status": "Adiantado (-38 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "08/11/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "21:10",
+    "orbital": "20:16",
+    "tolerancia": "20:26",
+    "diffMin": -54,
+    "status": "Adiantado (-54 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  },
+  {
+    "data": "09/11/2026",
+    "prefixo": "907",
+    "motorista": "Adriano",
+    "ficha": "20:55",
+    "orbital": "20:19",
+    "tolerancia": "20:29",
+    "diffMin": -36,
+    "status": "Adiantado (-36 min)",
+    "conformidade": "Conforme",
+    "obs": "Recolhimento dentro da tolerância"
+  }
+];
+
+window.SRT_GET_FICHA_ORBITAL = function(prefixo) {
+  if (!prefixo) return window.SRT_FICHA_ORBITAL_DATA;
+  const p = String(prefixo).trim();
+  return window.SRT_FICHA_ORBITAL_DATA.filter(r => r.prefixo === p);
+};
+

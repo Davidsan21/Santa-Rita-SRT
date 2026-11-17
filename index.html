@@ -539,7 +539,7 @@
                   <button id="auttran-panel-close" class="icon-btn" title="Fechar">&times;</button>
                 </div>
                 <form id="auttran-connect-form" style="display:flex;flex-direction:column;gap:8px;">
-                  <input id="auttran-sid" type="text" value="081f3dba8d5fd9fe958ab6010c57aaac"
+                  <input id="auttran-sid" type="text" value="c873b364d8095f4d78382d8ff1da3dce"
                     placeholder="Cole o sid do Payload (ex: 081f3dba8d5fd...)"
                     style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;"
                     required />
@@ -601,6 +601,44 @@
                 Item carregado de <code>NEW_CDF_MENU</code> · Odômetro acumulado (km) dos aparelhos ativos.
               </p>
               <div id="consumption-chart" class="bar-list"></div>
+            </div>
+          </div>
+
+          <!-- RELATÓRIO OFICIAL DE FICHA X ORBITAL X TOLERÂNCIA (AUTTRAN) -->
+          <div class="panel-card" style="margin-top:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  Apuração Ficha x Orbital x Tolerância (Auditoria Auttran)
+                </h3>
+                <p class="muted" style="margin:4px 0 0; font-size:12px;">
+                  Relatório oficial de pontualidade de encerramento e recolhimento de viagens · Tolerância regulamentar 10 min.
+                </p>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span class="pill pill-ok">100% Dentro da Tolerância</span>
+                <span class="pill pill-info">Período: 30/10/2026 a 09/11/2026</span>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Prefixo</th>
+                    <th>Motorista</th>
+                    <th>Ficha (Programado)</th>
+                    <th>Orbital (GPS Chegada)</th>
+                    <th>Tolerância Limite</th>
+                    <th>Diferença / Status</th>
+                    <th>Conformidade</th>
+                    <th>Observação Operacional</th>
+                  </tr>
+                </thead>
+                <tbody id="ficha-orbital-tbody"></tbody>
+              </table>
             </div>
           </div>
         </section>

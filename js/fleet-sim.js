@@ -443,14 +443,45 @@ window.SRT_SIM = (function () {
     window.dispatchEvent(new CustomEvent('srt:sim-tick', { detail: { trafficCleared: true } }));
   }
 
-  async function lookupStreetName(lat, lon) {
-    const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  let lastGeocodeTime = 0;
+  let geocodeBlockedUntil = 0;
+
+  async function lookupStreetName(lat, lon, vehicleHint = null) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+
+    // 1. Proximidade de pontos conhecidos SRT (instantâneo e sem consumo de rede)
+    const dGarage = Math.hypot(lat - (-23.4882), lon - (-46.5018));
+    if (dGarage < 0.0035) return 'Garagem Central SRT — Av. Dr. Assis Ribeiro / Ayrton Senna';
+
+    const dMinebea = Math.hypot(lat - (-23.4475), lon - (-46.5210));
+    if (dMinebea < 0.004) return 'Complexo Industrial Minebea — Distrito Industrial';
+
+    const dGlp = Math.hypot(lat - (-23.4350), lon - (-46.4850));
+    if (dGlp < 0.004) return 'Parque Logístico GLP';
+
+    if (vehicleHint && vehicleHint.pos && vehicleHint.pos.length > 3 && !vehicleHint.pos.match(/^\d{2}:\d{2}/)) {
+      return vehicleHint.pos;
+    }
+
+    const key = `${lat.toFixed(3)},${lon.toFixed(3)}`;
     if (streetCache[key]) return streetCache[key];
+
+    // Se Nominatim bloqueou recentemente (429), não dispara requisição para manter o console limpo
+    const now = Date.now();
+    if (now < geocodeBlockedUntil || (now - lastGeocodeTime) < 2000) {
+      return `Região Metropolitana SP (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+    }
+
+    lastGeocodeTime = now;
     try {
       const resp = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=17`,
         { headers: { 'Accept-Language': 'pt-BR' } }
       );
+      if (resp.status === 429) {
+        geocodeBlockedUntil = Date.now() + 120000; // pausa 2 min
+        return `Região Metropolitana SP (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+      }
       if (!resp.ok) return null;
       const data = await resp.json();
       const addr = data.address || {};
@@ -460,7 +491,7 @@ window.SRT_SIM = (function () {
       if (label) streetCache[key] = label;
       return label;
     } catch (e) {
-      return null;
+      return `Região Metropolitana SP (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
     }
   }
 
