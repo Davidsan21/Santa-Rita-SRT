@@ -1123,15 +1123,31 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Chave Auttran gravada de fábrica no código (nunca mais precisa digitar)
+    // Chave Auttran persistente no navegador (preserva a chave adicionada pelo usuário mesmo fechando o navegador)
+    const DEFAULT_AUTTRAN_SID = 'e559dd610af9a1c3ffb32a450ba17dc3';
     try {
-      localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify({
-        sid: 'c873b364d8095f4d78382d8ff1da3dce',
-        username: 'David.santos',
-        userid: '8',
-        city: 'SANTARITATURISMO',
-        enabled: true
-      }));
+      let savedCfg = null;
+      try {
+        const raw = localStorage.getItem('srt_auttran_web_cfg_v1');
+        if (raw) savedCfg = JSON.parse(raw);
+      } catch (e) {}
+
+      if (!savedCfg || !savedCfg.sid) {
+        savedCfg = {
+          sid: DEFAULT_AUTTRAN_SID,
+          username: 'David.santos',
+          userid: '8',
+          city: 'SANTARITATURISMO',
+          enabled: true
+        };
+        localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify(savedCfg));
+      }
+
+      // Preenche o campo da chave com o valor salvo sempre que abrir o sistema
+      const inputSid = $('#auttran-sid');
+      if (inputSid && savedCfg.sid) {
+        inputSid.value = savedCfg.sid;
+      }
     } catch (e) { }
 
     // Controles do mapa
@@ -1845,7 +1861,7 @@
       if (!cfg) {
         window.SRT_SIM.configureAuttran({
           enabled: true,
-          sid: 'c873b364d8095f4d78382d8ff1da3dce',
+          sid: 'e559dd610af9a1c3ffb32a450ba17dc3',
           username: 'David.santos',
           userid: '8',
           city: 'SANTARITATURISMO'

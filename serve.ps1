@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$Port = 8080,
   [int[]]$TcpPorts = @(3329, 9999),
   [string]$AuttranSid = '',
@@ -531,7 +531,7 @@ try {
         $msg = [string]$body.msg
         $alarme = if ($null -ne $body.alarme) { [string]$body.alarme } else { '1' }
 
-        $sid = if ($State.AuttranConfig.sid) { $State.AuttranConfig.sid } else { 'c873b364d8095f4d78382d8ff1da3dce' }
+        $sid = if ($State.AuttranConfig.sid) { $State.AuttranConfig.sid } else { 'e559dd610af9a1c3ffb32a450ba17dc3' }
         $url = 'https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=msg'
         $postData = "op=statcarmotomypost&sid=$sid&city=$($State.AuttranConfig.city)&userid=$($State.AuttranConfig.userid)&username=$($State.AuttranConfig.username)&imeis=$imei&msg=$([System.Uri]::EscapeDataString($msg))&alarme=$alarme"
         

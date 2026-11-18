@@ -16,7 +16,7 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const DEFAULT_AUTTRAN_SID = 'c873b364d8095f4d78382d8ff1da3dce';
+  const DEFAULT_AUTTRAN_SID = 'e559dd610af9a1c3ffb32a450ba17dc3';
   const sid = String(body?.sid || req.query?.sid || process.env.AUTTRAN_SID || DEFAULT_AUTTRAN_SID).trim();
   const username = String(body.username || process.env.AUTTRAN_USERNAME || 'David.santos').trim();
   const userid = String(body.userid || process.env.AUTTRAN_USERID || '8').trim();
