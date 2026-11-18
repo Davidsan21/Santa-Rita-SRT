@@ -1,4 +1,4 @@
-﻿param(
+param(
   [int]$Port = 8080,
   [int[]]$TcpPorts = @(3329, 9999),
   [string]$AuttranSid = '',
