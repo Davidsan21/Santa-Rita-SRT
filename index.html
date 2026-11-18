@@ -282,6 +282,17 @@
               </select>
               <div id="map-client-chips" class="client-chips"
                 title="Selecione 1 ou mais empresas/linhas para visualizar juntas"></div>
+
+              <!-- Botão Principal: Ver Rotas / Não Mostrar Rotas -->
+              <div style="display:flex; margin: 4px 0 8px;">
+                <button type="button" id="btn-quick-routes-toggle" class="btn btn-outline btn-xs"
+                  style="flex:1; display:flex; align-items:center; justify-content:center; gap:6px; font-weight:700; padding:6px 10px; border-radius:6px; font-size:11.5px; background:rgba(2,132,199,0.18); border-color:#38bdf8; color:#38bdf8; cursor:pointer;"
+                  title="Alternar entre ver rotas e paradas ou deixar o mapa limpo só com os veículos">
+                  <span id="btn-quick-routes-icon">🗺️</span>
+                  <span id="btn-quick-routes-text">Ocultar Rotas (Mapa Limpo)</span>
+                </button>
+              </div>
+
               <div class="map-toggles">
                 <label><input id="chk-routes" type="checkbox" checked /> Linhas</label>
                 <label><input id="chk-stops" type="checkbox" checked /> Pontos / Paradas</label>
@@ -346,6 +357,14 @@
                     <polygon points="22 19 13 12 22 5 22 19" />
                   </svg>
                   <span class="floating-btn-text">Replay</span>
+                </button>
+                <button id="btn-toggle-routes-bar" class="floating-btn floating-btn-routes is-visible" type="button" title="Alternar entre ver rotas e paradas ou deixar o mapa limpo">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="6" cy="19" r="3" />
+                    <path d="M9 19h8.5a4.5 4.5 0 0 0 0-9H7a3 3 0 0 1 0-6h11" />
+                    <circle cx="18" cy="4" r="3" />
+                  </svg>
+                  <span id="btn-toggle-routes-bar-text" class="floating-btn-text">Rotas: ON</span>
                 </button>
                 <button id="btn-fit-all" class="floating-btn" title="Enquadrar todos os veículos no mapa">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">

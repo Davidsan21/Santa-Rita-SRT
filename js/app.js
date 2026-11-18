@@ -1156,9 +1156,85 @@
       window.SRT_MAP.recenter();
       showToast('Mapa centralizado na Garagem SRT (-23.4878, -46.5010)', 'info');
     });
-    $('#chk-routes').addEventListener('change', (e) => window.SRT_MAP.toggleRoutes(e.target.checked));
-    $('#chk-stops')?.addEventListener('change', (e) => window.SRT_MAP.toggleStops(e.target.checked));
-    $('#chk-fences').addEventListener('change', (e) => window.SRT_MAP.toggleGeofences(e.target.checked));
+    function updateRoutesToggleUI(visible) {
+      const btnBar = $('#btn-toggle-routes-bar');
+      const btnBarTxt = $('#btn-toggle-routes-bar-text');
+      const btnQuick = $('#btn-quick-routes-toggle');
+      const btnQuickTxt = $('#btn-quick-routes-text');
+      const btnQuickIcon = $('#btn-quick-routes-icon');
+      const chkRoutes = $('#chk-routes');
+      const chkStops = $('#chk-stops');
+
+      if (chkRoutes) chkRoutes.checked = visible;
+      if (chkStops) chkStops.checked = visible;
+
+      if (btnBar) {
+        btnBar.classList.toggle('is-visible', visible);
+        btnBar.classList.toggle('is-hidden', !visible);
+        if (btnBarTxt) {
+          btnBarTxt.textContent = visible ? 'Rotas: ON' : 'Rotas: OFF';
+        }
+        btnBar.title = visible ? 'Rotas visíveis (clique para ocultar e limpar o mapa)' : 'Rotas ocultas (clique para exibir as rotas e paradas)';
+      }
+
+      if (btnQuick) {
+        if (visible) {
+          btnQuick.style.borderColor = '#38bdf8';
+          btnQuick.style.color = '#38bdf8';
+          btnQuick.style.background = 'rgba(2,132,199,0.18)';
+          if (btnQuickTxt) btnQuickTxt.textContent = 'Ocultar Rotas (Mapa Limpo)';
+          if (btnQuickIcon) btnQuickIcon.textContent = '🚫';
+          btnQuick.title = 'Clique para ocultar todas as rotas e pontos de parada, deixando apenas os veículos';
+        } else {
+          btnQuick.style.borderColor = '#94a3b8';
+          btnQuick.style.color = '#cbd5e1';
+          btnQuick.style.background = 'rgba(255,255,255,0.06)';
+          if (btnQuickTxt) btnQuickTxt.textContent = 'Ver Rotas e Paradas';
+          if (btnQuickIcon) btnQuickIcon.textContent = '🗺️';
+          btnQuick.title = 'Clique para visualizar todas as rotas e pontos de parada no mapa';
+        }
+      }
+    }
+
+    function toggleRoutesGlobal(forcedState) {
+      const current = window.SRT_MAP.areRoutesVisible ? window.SRT_MAP.areRoutesVisible() : ($('#chk-routes')?.checked ?? true);
+      const nextState = (typeof forcedState === 'boolean') ? forcedState : !current;
+
+      window.SRT_MAP.toggleRoutes(nextState);
+      window.SRT_MAP.toggleStops(nextState);
+      updateRoutesToggleUI(nextState);
+      try {
+        localStorage.setItem('srt_show_routes', nextState ? 'true' : 'false');
+      } catch (e) {}
+
+      showToast(nextState ? 'Rotas e paradas exibidas no mapa' : 'Rotas ocultadas — mapa limpo focado nos veículos', 'info');
+    }
+
+    try {
+      const savedRoutesPref = localStorage.getItem('srt_show_routes');
+      if (savedRoutesPref === 'false') {
+        setTimeout(() => {
+          window.SRT_MAP.toggleRoutes(false);
+          window.SRT_MAP.toggleStops(false);
+          updateRoutesToggleUI(false);
+        }, 80);
+      } else {
+        updateRoutesToggleUI(true);
+      }
+    } catch (e) {}
+
+    $('#btn-toggle-routes-bar')?.addEventListener('click', () => toggleRoutesGlobal());
+    $('#btn-quick-routes-toggle')?.addEventListener('click', () => toggleRoutesGlobal());
+
+    $('#chk-routes')?.addEventListener('change', (e) => {
+      window.SRT_MAP.toggleRoutes(e.target.checked);
+      updateRoutesToggleUI(e.target.checked || $('#chk-stops')?.checked);
+    });
+    $('#chk-stops')?.addEventListener('change', (e) => {
+      window.SRT_MAP.toggleStops(e.target.checked);
+      updateRoutesToggleUI($('#chk-routes')?.checked || e.target.checked);
+    });
+    $('#chk-fences')?.addEventListener('change', (e) => window.SRT_MAP.toggleGeofences(e.target.checked));
 
     // ==================== MODO REPLAY HISTÓRICO COM DATA & HORA FLEXÍVEL ====================
     const btnReplayMode = $('#btn-replay-mode');

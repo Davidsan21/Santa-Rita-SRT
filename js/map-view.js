@@ -449,6 +449,10 @@ window.SRT_MAP = (function () {
     drawOverlays();
   }
 
+  function areRoutesVisible() {
+    return !!(showRoutes || showStops);
+  }
+
   function toggleGeofences(val) {
     showGeofences = val;
     drawOverlays();
@@ -633,6 +637,7 @@ window.SRT_MAP = (function () {
     setTileStyle,
     toggleRoutes,
     toggleStops,
+    areRoutesVisible,
     toggleGeofences,
     refreshOverlays,
     setReplayMode,
