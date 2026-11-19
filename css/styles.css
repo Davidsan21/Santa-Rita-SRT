@@ -2043,7 +2043,7 @@ tbody tr:hover {
     flex: 1;
     position: relative;
     overflow: hidden;
-    height: calc(100dvh - 44px) !important;
+    height: calc(100dvh - 46px - env(safe-area-inset-top, 0px)) !important;
   }
 
   /* No celular, esconde completamente as outras abas gerenciais */
@@ -2111,59 +2111,102 @@ tbody tr:hover {
     display: none;
   }
 
-  /* Topbar Compacta de Linha Única no Celular */
+  /* Topbar Compacta de Linha Única no Celular com Safe Area iOS */
   .topbar {
-    height: 44px;
-    min-height: 44px;
-    padding: 0 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: rgba(15, 23, 42, 0.94);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    z-index: 1000;
-    font-size: 11.5px;
-    gap: 6px;
+    height: auto !important;
+    min-height: calc(44px + env(safe-area-inset-top, 0px)) !important;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 10px 6px 10px !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    overflow: hidden !important;
+    background: rgba(15, 23, 42, 0.96) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+    z-index: 1005 !important;
+    font-size: 11.5px !important;
+    gap: 6px !important;
+  }
+
+  .topbar-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-shrink: 1 !important;
+    overflow: hidden !important;
+    white-space: nowrap !important;
   }
 
   .operadora-title {
-    font-size: 13.5px;
-    font-weight: 800;
-    color: #ffffff;
-    letter-spacing: 0.3px;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    color: #ffffff !important;
+    letter-spacing: 0.2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 135px !important;
+  }
+
+  .topbar-right {
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    flex-shrink: 0 !important;
+    flex-wrap: nowrap !important;
   }
 
   #hdr-server,
   #hdr-speed-limit,
   #hdr-delay,
-  #hdr-fiscal {
+  #hdr-fiscal,
+  #hdr-fleet-badge,
+  #hdr-live-badge {
     display: none !important;
   }
 
-  #hdr-fleet-badge {
-    font-size: 11px;
-    padding: 2px 7px;
+  #btn-quick-auttran-key {
+    padding: 3px 8px !important;
+    font-size: 11px !important;
+    border-radius: 6px !important;
+    gap: 4px !important;
+    white-space: nowrap !important;
+    background: rgba(56, 189, 248, 0.16) !important;
+    border: 1px solid rgba(56, 189, 248, 0.4) !important;
+    color: #38bdf8 !important;
   }
 
-  #hdr-live-badge {
-    font-size: 11px;
-    padding: 2px 7px;
+  .btn-topbar-install {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 5px 7px !important;
+    font-size: 11px !important;
+    border-radius: 6px !important;
+  }
+
+  .btn-topbar-install span {
+    display: none !important;
   }
 
   .topbar-mobile-logout {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: rgba(239, 68, 68, 0.15);
-    border: 1px solid rgba(239, 68, 68, 0.35);
-    color: #fca5a5;
-    font-size: 11px;
-    font-weight: 700;
-    padding: 3px 8px;
-    border-radius: 6px;
-    cursor: pointer;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: rgba(239, 68, 68, 0.16) !important;
+    border: 1px solid rgba(239, 68, 68, 0.35) !important;
+    color: #fca5a5 !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 5px 7px !important;
+    border-radius: 6px !important;
+    cursor: pointer !important;
+  }
+
+  .topbar-mobile-logout span {
+    display: none !important;
   }
 
   /* O mapa no celular ocupa 100% da tela */
@@ -2262,12 +2305,12 @@ tbody tr:hover {
     cursor: pointer;
   }
 
-  /* Botão Flutuante para Abrir Lista de Veículos no Celular */
+  /* Botão Flutuante para Abrir Lista de Veículos no Celular com Safe Area iOS */
   .mobile-fleet-pill {
     display: flex;
     position: absolute;
-    bottom: 14px;
-    left: 12px;
+    bottom: max(16px, env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px !important;
     z-index: 605;
     background: #0284c7;
     color: #ffffff;
@@ -2287,18 +2330,19 @@ tbody tr:hover {
     transform: scale(0.96);
   }
 
-  /* Barra Flutuante Superior Compacta no Celular */
+  /* Barra Flutuante Superior Compacta no Celular - sem colidir com zoom */
   .map-floating-bar {
-    top: 8px;
-    right: 8px;
-    max-width: calc(100% - 16px);
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding: 4px 6px;
-    gap: 4px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-    border-radius: 10px;
+    top: 10px !important;
+    right: 8px !important;
+    max-width: calc(100% - 68px) !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    padding: 4px 6px !important;
+    gap: 4px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+    border-radius: 10px !important;
+    z-index: 600 !important;
   }
 
   .map-floating-bar::-webkit-scrollbar {
@@ -2309,6 +2353,49 @@ tbody tr:hover {
     padding: 5px 8px;
     font-size: 11px;
     border-radius: 7px;
+  }
+
+  .leaflet-top.leaflet-left {
+    top: 10px !important;
+    left: 8px !important;
+    z-index: 500 !important;
+  }
+
+  .leaflet-control-zoom {
+    margin: 0 !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+  }
+
+  /* Toast posicionado no topo no celular (estilo notificação iOS push) */
+  #toast-host {
+    position: fixed !important;
+    top: calc(52px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    left: 14px !important;
+    right: 14px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 8px !important;
+    pointer-events: none !important;
+    z-index: 2000 !important;
+  }
+
+  .toast {
+    pointer-events: auto !important;
+    background: rgba(15, 23, 42, 0.95) !important;
+    color: #fff !important;
+    padding: 8px 16px !important;
+    border-radius: 20px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+    backdrop-filter: blur(12px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    max-width: 92% !important;
+    text-align: center !important;
   }
 
   /* Replay Bar adaptada para smartphone */

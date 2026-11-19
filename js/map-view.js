@@ -353,6 +353,15 @@ window.SRT_MAP = (function () {
     }
     if (!map) return;
 
+    // Detecção e dispersão organizada de veículos parados no mesmo ponto (ex: Garagem SRT)
+    const posGroups = {};
+    vehicles.forEach((v) => {
+      if (!matchesFilter(v)) return;
+      const key = `${v.lat.toFixed(4)}_${v.lng.toFixed(4)}`;
+      if (!posGroups[key]) posGroups[key] = [];
+      posGroups[key].push(v);
+    });
+
     vehicles.forEach((v) => {
       const visible = matchesFilter(v);
       const isSelected = v.id === selectedVehicleId;
@@ -365,8 +374,21 @@ window.SRT_MAP = (function () {
         return;
       }
 
+      // Dispersa suavemente se houver múltiplos veículos na mesma coordenada (ex: na garagem)
+      let displayLat = v.lat;
+      let displayLng = v.lng;
+      const key = `${v.lat.toFixed(4)}_${v.lng.toFixed(4)}`;
+      const group = posGroups[key] || [];
+      if (group.length > 1 && (!v.speed || v.speed < 4)) {
+        const idx = group.findIndex((item) => item.id === v.id);
+        const angle = (idx / group.length) * 2 * Math.PI;
+        const radius = 0.00024; // ~24 metros de raio para não sobrepor ícones
+        displayLat = v.lat + Math.sin(angle) * radius;
+        displayLng = v.lng + Math.cos(angle) * radius;
+      }
+
       if (!markers[v.id]) {
-        const m = window.L.marker([v.lat, v.lng], {
+        const m = window.L.marker([displayLat, displayLng], {
           icon: createBusIcon(v, isSelected),
           zIndexOffset: isSelected ? 1000 : 0
         }).addTo(map);
@@ -378,7 +400,7 @@ window.SRT_MAP = (function () {
         });
         markers[v.id] = m;
       } else {
-        markers[v.id].setLatLng([v.lat, v.lng]);
+        markers[v.id].setLatLng([displayLat, displayLng]);
         markers[v.id].setIcon(createBusIcon(v, isSelected));
         markers[v.id].setZIndexOffset(isSelected ? 1000 : 0);
       }
