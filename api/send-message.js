@@ -6,7 +6,7 @@
  * https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=msg
  */
 
-const DEFAULT_AUTTRAN_SID = 'e559dd610af9a1c3ffb32a450ba17dc3';
+const DEFAULT_AUTTRAN_SID = 'b80d8b3595bf844d5eadfacdf66dd0f1';
 const DEFAULT_NEON_URL =
   'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
 

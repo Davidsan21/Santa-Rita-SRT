@@ -584,12 +584,19 @@ window.SRT_SIM = (function () {
 
   const VERCEL_CFG_KEY = 'srt_auttran_web_cfg_v1';
 
-  const DEFAULT_AUTTRAN_SID = 'e559dd610af9a1c3ffb32a450ba17dc3';
+  const DEFAULT_AUTTRAN_SID = 'b80d8b3595bf844d5eadfacdf66dd0f1';
 
   function loadWebAuttranCfg() {
     try {
       const raw = localStorage.getItem(VERCEL_CFG_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.sid === 'e559dd610af9a1c3ffb32a450ba17dc3' || parsed.sid === 'df070c47dff36605b50986f28413d34e')) {
+          parsed.sid = DEFAULT_AUTTRAN_SID;
+          localStorage.setItem(VERCEL_CFG_KEY, JSON.stringify(parsed));
+        }
+        return parsed;
+      }
     } catch (e) {}
     return {
       sid: DEFAULT_AUTTRAN_SID,

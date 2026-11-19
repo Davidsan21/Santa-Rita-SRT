@@ -1686,7 +1686,7 @@
     });
 
     // Chave Auttran persistente no navegador (preserva a chave adicionada pelo usuário mesmo fechando o navegador)
-    const DEFAULT_AUTTRAN_SID = 'e559dd610af9a1c3ffb32a450ba17dc3';
+    const DEFAULT_AUTTRAN_SID = 'b80d8b3595bf844d5eadfacdf66dd0f1';
     try {
       let savedCfg = null;
       try {
@@ -1694,7 +1694,7 @@
         if (raw) savedCfg = JSON.parse(raw);
       } catch (e) {}
 
-      if (!savedCfg || !savedCfg.sid || savedCfg.sid === 'df070c47dff36605b50986f28413d34e') {
+      if (!savedCfg || !savedCfg.sid || savedCfg.sid === 'df070c47dff36605b50986f28413d34e' || savedCfg.sid === 'e559dd610af9a1c3ffb32a450ba17dc3') {
         savedCfg = {
           sid: DEFAULT_AUTTRAN_SID,
           username: 'David.santos',
@@ -2428,7 +2428,7 @@
         if (raw) cfgObj = JSON.parse(raw);
       } catch (e) {}
 
-      if (!cfgObj || !cfgObj.sid || cfgObj.sid === 'df070c47dff36605b50986f28413d34e') {
+      if (!cfgObj || !cfgObj.sid || cfgObj.sid === 'df070c47dff36605b50986f28413d34e' || cfgObj.sid === 'e559dd610af9a1c3ffb32a450ba17dc3') {
         cfgObj = {
           enabled: true,
           sid: DEFAULT_AUTTRAN_SID,
