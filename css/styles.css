@@ -1290,6 +1290,7 @@ input, select, textarea {
   color: #f1f5f9;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s ease;
 }
 
@@ -1340,6 +1341,10 @@ input, select, textarea {
   border-radius: 8px;
   padding: 4px 7px;
   color: #f1f5f9;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 175px;
+  overflow: hidden;
 }
 
 .floating-select-box select {
@@ -1351,6 +1356,10 @@ input, select, textarea {
   outline: none;
   cursor: pointer;
   padding: 0 2px;
+  max-width: 135px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .floating-select-box select option {
@@ -2486,12 +2495,19 @@ tbody tr:hover {
   }
 
   .floating-select-box {
-    padding: 3px 5px;
-    max-width: 115px;
+    padding: 3px 6px !important;
+    max-width: 120px !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+    overflow: hidden !important;
   }
 
   .floating-select-box select {
-    font-size: 10.5px;
+    font-size: 11px !important;
+    max-width: 88px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   .replay-title-wrap {
