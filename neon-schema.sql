@@ -1,9 +1,4 @@
--- ==============================================================================
--- Schema Neon PostgreSQL para Santa Rita Turismo (Mapa SRT)
--- Execute este script no SQL Editor do Neon (https://console.neon.tech)
--- ==============================================================================
 
--- 1. Tabela de Histórico de Telemetria (Replay GPS)
 CREATE TABLE IF NOT EXISTS telemetry_history (
     id BIGSERIAL PRIMARY KEY,
     carro VARCHAR(20) NOT NULL,

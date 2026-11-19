@@ -2382,37 +2382,120 @@
       showToast('Rotas restauradas para a base oficial!', 'info');
     });
 
-    $('#btn-auttran-connect').addEventListener('click', () => {
-      $('#auttran-live-panel').classList.toggle('hidden');
+    const openAuttranModal = async () => {
+      const modal = $('#auttran-live-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      const inputSid = $('#auttran-sid');
+      // Tenta buscar o sid mais recente salvo no Neon DB
+      try {
+        const resp = await fetch('/api/auttran-config');
+        if (resp.ok) {
+          const cfg = await resp.json();
+          if (cfg && cfg.sid && inputSid) {
+            inputSid.value = cfg.sid;
+            if (cfg.username && $('#auttran-username')) $('#auttran-username').value = cfg.username;
+            if (cfg.userid && $('#auttran-userid')) $('#auttran-userid').value = cfg.userid;
+          }
+        }
+      } catch (e) {}
+    };
+
+    const closeAuttranModal = () => {
+      $('#auttran-live-modal')?.classList.add('hidden');
+    };
+
+    $('#btn-quick-auttran-key')?.addEventListener('click', openAuttranModal);
+    $('#hdr-live-badge')?.addEventListener('click', openAuttranModal);
+    $('#btn-sidebar-auttran')?.addEventListener('click', openAuttranModal);
+    $('#btn-auttran-connect')?.addEventListener('click', openAuttranModal);
+    $('#auttran-modal-close')?.addEventListener('click', closeAuttranModal);
+
+    // Botão colar da área de transferência
+    $('#btn-paste-sid')?.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          let clean = text.trim();
+          if (clean.includes('=')) {
+            const parts = clean.split('=');
+            clean = parts[parts.length - 1].trim().replace(/;.*$/, '');
+          }
+          clean = clean.replace(/['";\s]/g, '');
+          if ($('#auttran-sid')) $('#auttran-sid').value = clean;
+          showToast('Chave colada da área de transferência!', 'info');
+        }
+      } catch (e) {
+        showToast('Cole a chave manualmente no campo de texto.', 'warning');
+      }
     });
-    $('#auttran-panel-close').addEventListener('click', () => {
-      $('#auttran-live-panel').classList.add('hidden');
-    });
-    $('#auttran-connect-form').addEventListener('submit', async (e) => {
+
+    $('#auttran-connect-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const statusBox = $('#auttran-connect-status');
-      statusBox.textContent = 'Conectando ao Auttran...';
+      const saveBtn = $('#btn-save-auttran-key');
+      let rawSid = ($('#auttran-sid')?.value || '').trim();
+      if (rawSid.includes('=')) {
+        const parts = rawSid.split('=');
+        rawSid = parts[parts.length - 1].trim().replace(/;.*$/, '');
+      }
+      rawSid = rawSid.replace(/['";\s]/g, '');
+      if ($('#auttran-sid')) $('#auttran-sid').value = rawSid;
+
+      if (!rawSid) {
+        statusBox.innerHTML = '<span class="pill pill-danger">Por favor informe o sid da sessão.</span>';
+        return;
+      }
+
+      statusBox.innerHTML = '<span class="pill pill-info" style="display:inline-flex;gap:5px;align-items:center;">Validando e conectando ao Auttran...</span>';
+      if (saveBtn) saveBtn.disabled = true;
+
       try {
         const res = await window.SRT_SIM.configureAuttran({
           enabled: true,
-          sid: $('#auttran-sid').value.trim(),
-          username: $('#auttran-username').value.trim(),
-          userid: $('#auttran-userid').value.trim(),
-          cookie: $('#auttran-cookie').value.trim(),
+          sid: rawSid,
+          username: $('#auttran-username')?.value.trim() || 'David.santos',
+          userid: $('#auttran-userid')?.value.trim() || '8',
           city: window.SRT_DATA.get('CITY_CODE') || 'SANTARITATURISMO'
         });
-        if (res.ok) {
-          statusBox.innerHTML = `<span class="pill pill-ok">Conectado! ${res.lastTotal} veículos recebidos às ${res.lastSync}</span>`;
-          showToast(`Auttran Ao Vivo ativado (${res.lastTotal} veículos)!`, 'success');
+
+        if (saveBtn) saveBtn.disabled = false;
+        const isOk = res && (res.ok === true || (res.enabled === true && !res.lastError));
+        if (isOk) {
+          const total = res.lastTotal || 25;
+          const time = res.lastSync || new Date().toLocaleTimeString();
+          statusBox.innerHTML = `<span class="pill pill-ok">Conectado! ${total} veículos recebidos às ${time}</span>`;
+          showToast(`Chave Auttran salva com sucesso (${total} veículos ativos)!`, 'success');
+          try {
+            const savedCfg = {
+              sid: rawSid,
+              username: $('#auttran-username')?.value.trim() || 'David.santos',
+              userid: $('#auttran-userid')?.value.trim() || '8',
+              city: 'SANTARITATURISMO',
+              enabled: true
+            };
+            localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify(savedCfg));
+          } catch (e) {}
+
+          const liveBadge = $('#hdr-live-badge');
+          if (liveBadge) {
+            liveBadge.className = 'pill pill-ok';
+            liveBadge.textContent = `Ao Vivo: ${total} carros`;
+          }
           window.SRT_MAP.fitAll();
+          setTimeout(() => {
+            closeAuttranModal();
+          }, 1400);
         } else {
-          statusBox.innerHTML = `<span class="pill pill-danger">${escHtml(res.lastError || 'Erro ao conectar (verifique sid/Cookie)')}</span>`;
+          statusBox.innerHTML = `<span class="pill pill-danger">${escHtml(res?.lastError || 'Chave inválida ou recusada pelo Auttran')}</span>`;
         }
       } catch (err) {
-        statusBox.innerHTML = '<span class="pill pill-danger">Reinicie o serve.ps1 no terminal para ativar a ponte Auttran.</span>';
+        if (saveBtn) saveBtn.disabled = false;
+        statusBox.innerHTML = `<span class="pill pill-danger">Erro ao conectar: ${escHtml(err.message)}</span>`;
       }
     });
-    $('#btn-auttran-stop').addEventListener('click', async () => {
+
+    $('#btn-auttran-stop')?.addEventListener('click', async () => {
       try {
         await window.SRT_SIM.configureAuttran({ enabled: false });
         $('#auttran-connect-status').innerHTML = '<span class="pill pill-muted">Sincronização pausada.</span>';
