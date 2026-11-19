@@ -1132,7 +1132,7 @@
         if (raw) savedCfg = JSON.parse(raw);
       } catch (e) {}
 
-      if (!savedCfg || !savedCfg.sid) {
+      if (!savedCfg || !savedCfg.sid || savedCfg.sid === 'df070c47dff36605b50986f28413d34e') {
         savedCfg = {
           sid: DEFAULT_AUTTRAN_SID,
           username: 'David.santos',
@@ -1857,17 +1857,28 @@
 
     // Ativação automática inicial do rastreamento ao vivo Auttran
     setTimeout(() => {
-      const cfg = localStorage.getItem('srt_auttran_web_cfg_v1');
-      if (!cfg) {
-        window.SRT_SIM.configureAuttran({
+      let cfgObj = null;
+      try {
+        const raw = localStorage.getItem('srt_auttran_web_cfg_v1');
+        if (raw) cfgObj = JSON.parse(raw);
+      } catch (e) {}
+
+      if (!cfgObj || !cfgObj.sid || cfgObj.sid === 'df070c47dff36605b50986f28413d34e') {
+        cfgObj = {
           enabled: true,
-          sid: 'e559dd610af9a1c3ffb32a450ba17dc3',
+          sid: DEFAULT_AUTTRAN_SID,
           username: 'David.santos',
           userid: '8',
           city: 'SANTARITATURISMO'
-        }).catch(() => { });
+        };
+        try { localStorage.setItem('srt_auttran_web_cfg_v1', JSON.stringify(cfgObj)); } catch (e) {}
       }
-    }, 1200);
+
+      window.SRT_SIM.configureAuttran({
+        enabled: true,
+        ...cfgObj
+      }).catch(() => { });
+    }, 800);
 
     // Controles de Telemetria ao Vivo (HTTP / TCP / Sync Auttran)
     $('#live-test-form').addEventListener('submit', async (e) => {
