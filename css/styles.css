@@ -2671,3 +2671,66 @@ tbody tr:hover {
   font-size: 11px;
   color: #94a3b8;
 }
+
+/* ==================== ESTILOS DO RELATÓRIO DIÁRIO & REPLAY ==================== */
+.btn-open-report-replay {
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-open-report-replay:hover {
+  background: #0369a1 !important;
+  border-color: #7dd3fc !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(2, 132, 199, 0.5) !important;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .sidebar,
+  .top-header,
+  .author-credits-card,
+  #btn-toggle-sidebar,
+  .floating-controls,
+  .replay-bar,
+  #relatorio-client-chips,
+  #relatorio-search-input,
+  .btn-open-report-replay,
+  #btn-relatorio-today,
+  #btn-relatorio-yesterday,
+  #btn-relatorio-17,
+  #btn-relatorio-export-csv,
+  #btn-relatorio-print {
+    display: none !important;
+  }
+  .app-shell {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .content-area {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .view-section {
+    display: none !important;
+  }
+  #view-relatorios {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .panel-card {
+    border: 1px solid #ccc !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  table th, table td {
+    color: #000000 !important;
+    border-color: #ddd !important;
+  }
+}

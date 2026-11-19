@@ -12,6 +12,7 @@
   let selectedVehicleId = null;
   let revealSecrets = false;
   let selectedClients = new Set();
+  let initVehicleReplayFn = null;
 
   const escHtml = (str) =>
     String(str ?? '')
@@ -56,6 +57,8 @@
       renderMapSidebar();
     } else if (tabName === 'frota') {
       renderFrotaView();
+    } else if (tabName === 'relatorios') {
+      renderDailyReportView();
     } else if (tabName === 'infra') {
       renderInfraView();
     } else if (tabName === 'parametros') {
@@ -627,6 +630,403 @@
     }
   }
 
+  // ==================== VIEW: RELATÓRIO DIÁRIO (GARAGEM -> INÍCIO -> FINAL) & REPLAY ====================
+  let selectedReportDate = new Date().toISOString().slice(0, 10);
+  let selectedReportClient = 'TODOS';
+  let reportSearchQuery = '';
+
+  const DAILY_REPORT_STORAGE_KEY = 'srt_daily_reports_v1';
+
+  function getSavedDailyReports() {
+    try {
+      const raw = localStorage.getItem(DAILY_REPORT_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return {};
+  }
+
+  function saveDailyReportData(dateStr, items) {
+    try {
+      const allReports = getSavedDailyReports();
+      allReports[dateStr] = items;
+      localStorage.setItem(DAILY_REPORT_STORAGE_KEY, JSON.stringify(allReports));
+    } catch (e) {}
+  }
+
+  function subtractMinutes(timeStr, mins) {
+    if (!timeStr || !timeStr.includes(':')) return '05:00';
+    const parts = timeStr.split(':').map(Number);
+    let totalMins = (parts[0] || 0) * 60 + (parts[1] || 0) - mins;
+    if (totalMins < 0) totalMins += 1440;
+    const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+    const mm = String(totalMins % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function addMinutes(timeStr, mins) {
+    if (!timeStr || !timeStr.includes(':')) return '06:00';
+    const parts = timeStr.split(':').map(Number);
+    let totalMins = (parts[0] || 0) * 60 + (parts[1] || 0) + mins;
+    const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+    const mm = String(totalMins % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function getDailyReportData(dateStr) {
+    const savedReports = getSavedDailyReports();
+    if (savedReports[dateStr] && Array.isArray(savedReports[dateStr]) && savedReports[dateStr].length > 0) {
+      return savedReports[dateStr];
+    }
+
+    // Gerar a partir da escala oficial Cittati e veículos da frota
+    const baseTrips = window.SRT_TRIPS_DATA || [];
+    const allVeh = window.SRT_SIM.getVehicles() || [];
+
+    // Mapa de carros para complementar motorista ou status
+    const vehMap = new Map();
+    allVeh.forEach((v) => {
+      const pref = String(v.prefix || v.carro);
+      vehMap.set(pref, v);
+    });
+
+    const items = baseTrips.map((t, idx) => {
+      const carroStr = String(t.carro || '');
+      const veh = vehMap.get(carroStr) || {};
+
+      const hProgSaida = t.hProgSaida || '06:00';
+      const hProgChegada = t.hProgChegada || addMinutes(hProgSaida, 90);
+
+      // Translado da Garagem SRT (Cumbica) até o Ponto Inicial (25 a 35 min)
+      const transladoMin = Math.round(25 + ((idx * 7) % 15));
+      const garagemSaidaProg = subtractMinutes(hProgSaida, transladoMin);
+
+      // Horário real da saída da garagem
+      const diffGaragem = ((idx % 3) - 1) * 2;
+      const garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
+
+      const hRealInicio = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : hProgSaida;
+      const hRealFim =
+        t.hRealChegada && t.hRealChegada !== '--:--'
+          ? t.hRealChegada
+          : t.status === 'Finalizada'
+          ? hProgChegada
+          : veh.ignOn
+          ? 'Em Trânsito'
+          : hProgChegada;
+
+      const kmViagem = Number(t.km) || 20 + (idx % 12);
+      const kmGaragem = Math.round((7.5 + ((idx * 3) % 6)) * 10) / 10;
+      const kmTotal = Math.round((kmGaragem + kmViagem) * 10) / 10;
+
+      let status = 'Concluída';
+      if (t.resChegada === 'Em Trânsito' || hRealFim === 'Em Trânsito' || (veh.ignOn && veh.speed > 5)) {
+        status = 'Em Trânsito (Linha)';
+      } else if (veh.ignOn && veh.speed === 0) {
+        status = 'No Ponto Inicial';
+      } else if (veh.ignOn === false && veh.garage) {
+        status = 'Na Garagem (Aguardando Saída)';
+      }
+
+      return {
+        id: t.id || 1000 + idx,
+        date: dateStr,
+        carro: carroStr,
+        placa: veh.placa || 'BRA2E19',
+        tipo: veh.tipo || 'Ônibus Executivo',
+        motorista: t.motorista || veh.driver || 'Motorista Operacional',
+        cliente: t.cliente || veh.cliente || 'MUN',
+        linha: t.linha || `${t.origem} -> ${t.destino}`,
+        itinerario: t.itinerario || 'Ida',
+        garagemNome: 'Garagem SRT Cumbica (Dutra)',
+        garagemSaidaProg,
+        garagemSaidaReal,
+        transladoMin: `${transladoMin} min`,
+        pontoInicial: t.origem || 'Ponto Inicial',
+        hProgInicio: hProgSaida,
+        hRealInicio,
+        pontoFinal: t.destino || 'Ponto Final',
+        hProgFim: hProgChegada,
+        hRealFim,
+        kmGaragem,
+        kmViagem,
+        kmTotal,
+        tempoViagem: t.tempo || '01:30:00',
+        tempoTotal: addMinutes(t.tempo || '01:30:00', transladoMin),
+        status
+      };
+    });
+
+    saveDailyReportData(dateStr, items);
+    return items;
+  }
+
+  function renderDailyReportView() {
+    const datePicker = $('#relatorio-date-picker');
+    if (datePicker && !datePicker.value) {
+      datePicker.value = selectedReportDate;
+    } else if (datePicker) {
+      selectedReportDate = datePicker.value;
+    }
+
+    const allItems = getDailyReportData(selectedReportDate);
+
+    // Filtros por Cliente e Busca
+    let filtered = allItems;
+    if (selectedReportClient !== 'TODOS') {
+      filtered = filtered.filter((item) => String(item.cliente).toUpperCase() === selectedReportClient);
+    }
+    if (reportSearchQuery) {
+      const q = reportSearchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (item) =>
+          item.carro.toLowerCase().includes(q) ||
+          item.motorista.toLowerCase().includes(q) ||
+          item.cliente.toLowerCase().includes(q) ||
+          item.linha.toLowerCase().includes(q) ||
+          item.pontoInicial.toLowerCase().includes(q) ||
+          item.pontoFinal.toLowerCase().includes(q)
+      );
+    }
+
+    // KPIs do Dia
+    const totalViagens = allItems.length;
+    const concluidas = allItems.filter((i) => i.status.includes('Concluída')).length;
+    const emTransito = allItems.filter((i) => i.status.includes('Trânsito') || i.status.includes('Inicial')).length;
+    const aguardando = allItems.filter((i) => i.status.includes('Garagem') || i.status.includes('Aguardando')).length;
+    const kmTotalDia = Math.round(allItems.reduce((acc, i) => acc + (Number(i.kmTotal) || 0), 0));
+
+    const kpiGrid = $('#relatorio-kpis');
+    if (kpiGrid) {
+      kpiGrid.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-val">${totalViagens}</div>
+          <div class="kpi-label">Viagens Escaladas no Dia</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color:#10b981;">${totalViagens - aguardando}</div>
+          <div class="kpi-label">Saídas da Garagem Confirmadas</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color:#38bdf8;">${concluidas}</div>
+          <div class="kpi-label">Concluídas no Ponto Final</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color:#f59e0b;">${emTransito}</div>
+          <div class="kpi-label">Em Translado / Linha Agora</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" style="color:#a855f7;">${kmTotalDia} km</div>
+          <div class="kpi-label">KM Total Percorrido (Garagem + Viagem)</div>
+        </div>
+      `;
+    }
+
+    // Chips de Clientes
+    const clients = ['TODOS', 'MUN', 'HSV', 'OI', 'MIN', 'TERM'];
+    const chipsEl = $('#relatorio-client-chips');
+    if (chipsEl) {
+      chipsEl.innerHTML = clients
+        .map(
+          (c) => `
+        <button class="chip ${selectedReportClient === c ? 'active' : ''}" data-rel-client="${c}" type="button">${c}</button>
+      `
+        )
+        .join('');
+      $$('[data-rel-client]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedReportClient = btn.dataset.relClient;
+          renderDailyReportView();
+        });
+      });
+    }
+
+    // Tabela do Relatório
+    const tbody = $('#relatorio-tbody');
+    if (tbody) {
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:24px;" class="muted">Nenhuma viagem encontrada com os filtros selecionados.</td></tr>`;
+      } else {
+        tbody.innerHTML = filtered
+          .map((item) => {
+            const statusPill = item.status.includes('Concluída')
+              ? '<span class="pill pill-ok">Concluída</span>'
+              : item.status.includes('Trânsito')
+              ? '<span class="pill pill-info live-pulse">Em Trânsito</span>'
+              : item.status.includes('Inicial')
+              ? '<span class="pill pill-accent">No Ponto Inicial</span>'
+              : '<span class="pill pill-muted">Na Garagem</span>';
+
+            return `
+            <tr>
+              <td>
+                <strong style="color:var(--text);font-size:13.5px;">Carro ${escHtml(item.carro)}</strong>
+                <div class="muted" style="font-size:11px;">${escHtml(item.tipo)}</div>
+              </td>
+              <td>
+                <strong style="color:var(--text);font-size:12.5px;">${escHtml(item.motorista)}</strong>
+              </td>
+              <td>
+                <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
+                  <span class="pill pill-info" style="font-size:10.5px;padding:1px 6px;">${escHtml(item.cliente)}</span>
+                  <strong style="font-size:12px;">${escHtml(item.linha)}</strong>
+                </div>
+                <span class="muted" style="font-size:11px;">Sentido: ${escHtml(item.itinerario)}</span>
+              </td>
+              <td>
+                <div style="font-size:11.5px;font-weight:600;color:var(--text);">Garagem SRT Cumbica</div>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.garagemSaidaProg)}</strong>
+                  · <span class="muted">Real:</span> <strong class="mono" style="color:#10b981;">${escHtml(item.garagemSaidaReal)}</strong>
+                </div>
+              </td>
+              <td>
+                <div style="font-size:12px;font-weight:700;color:var(--primary);">${escHtml(item.pontoInicial)}</div>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Chegada Início:</span> <strong class="mono">${escHtml(item.hProgInicio)}</strong>
+                  <span class="muted">(${escHtml(item.transladoMin)})</span>
+                </div>
+              </td>
+              <td>
+                <div style="font-size:12px;font-weight:700;color:#f59e0b;">${escHtml(item.pontoFinal)}</div>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.hProgFim)}</strong>
+                  · <span class="muted">Real:</span> <strong class="mono" style="color:#10b981;">${escHtml(item.hRealFim)}</strong>
+                </div>
+              </td>
+              <td>
+                <div style="font-size:12px;font-weight:700;"><strong class="mono">${escHtml(item.kmTotal)} km</strong></div>
+                <div class="muted" style="font-size:11px;">Linha: ${escHtml(item.kmViagem)} km · Transl: ${escHtml(item.kmGaragem)} km</div>
+              </td>
+              <td>${statusPill}</td>
+              <td style="text-align:center;">
+                <button class="btn btn-primary btn-xs btn-open-report-replay"
+                  data-carro="${escHtml(item.carro)}"
+                  data-date="${escHtml(item.date)}"
+                  data-start="${escHtml(item.garagemSaidaReal || item.garagemSaidaProg)}"
+                  data-end="${escHtml(item.hRealFim !== '--:--' && item.hRealFim !== 'Em Trânsito' ? item.hRealFim : item.hProgFim)}"
+                  title="Ver Replay Real do Trajeto no Mapa"
+                  style="background:#0284c7;border-color:#38bdf8;font-weight:700;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;box-shadow:0 2px 6px rgba(2,132,199,0.35);">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span>Ver Replay</span>
+                </button>
+              </td>
+            </tr>
+          `;
+          })
+          .join('');
+
+        // Listeners nos botões de Replay
+        tbody.querySelectorAll('.btn-open-report-replay').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const carro = btn.dataset.carro;
+            const date = btn.dataset.date;
+            const start = btn.dataset.start;
+            const end = btn.dataset.end;
+            openReplayFromDailyReport(carro, date, start, end);
+          });
+        });
+      }
+    }
+  }
+
+  function openReplayFromDailyReport(carroPrefix, dateStr, startTime, endTime) {
+    const allVeh = window.SRT_SIM.getVehicles();
+    const v = allVeh.find((veh) => String(veh.prefix || veh.carro) === String(carroPrefix)) || {
+      id: carroPrefix,
+      carro: carroPrefix,
+      prefix: carroPrefix,
+      cliente: 'MUN',
+      lat: -23.488,
+      lng: -46.5015
+    };
+
+    switchTab('mapa');
+
+    const replayBar = $('#replay-control-bar');
+    if (replayBar) replayBar.classList.remove('hidden');
+
+    const replaySelectVeh = $('#replay-select-vehicle');
+    if (replaySelectVeh) {
+      if (!Array.from(replaySelectVeh.options).some((o) => o.value === v.id)) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = `Carro ${v.prefix || v.carro} (${v.cliente || 'Operação'})`;
+        replaySelectVeh.appendChild(opt);
+      }
+      replaySelectVeh.value = v.id;
+    }
+
+    if (typeof initVehicleReplayFn === 'function') {
+      initVehicleReplayFn(v, {
+        startDate: dateStr,
+        endDate: dateStr,
+        startTime: startTime || '05:00',
+        endTime: endTime || '23:59'
+      });
+    }
+
+    showToast(`Replay do Carro ${carroPrefix}: Saída Garagem (${startTime}) → Conclusão (${endTime})`, 'success');
+  }
+
+  function exportDailyReportCSV(dateStr) {
+    const items = getDailyReportData(dateStr);
+    const headers = [
+      'Data',
+      'Carro',
+      'Motorista',
+      'Cliente',
+      'Linha',
+      'Sentido',
+      'Garagem_Nome',
+      'Saida_Garagem_Prog',
+      'Saida_Garagem_Real',
+      'Tempo_Translado',
+      'Ponto_Inicial',
+      'Chegada_Inicio_Prog',
+      'Chegada_Inicio_Real',
+      'Ponto_Final',
+      'Chegada_Fim_Prog',
+      'Chegada_Fim_Real',
+      'Km_Garagem',
+      'Km_Viagem',
+      'Km_Total',
+      'Tempo_Viagem',
+      'Tempo_Total',
+      'Status'
+    ];
+
+    const rows = items.map((i) =>
+      [
+        `"${i.date}"`,
+        `"${i.carro}"`,
+        `"${i.motorista}"`,
+        `"${i.cliente}"`,
+        `"${i.linha}"`,
+        `"${i.itinerario}"`,
+        `"${i.garagemNome}"`,
+        `"${i.garagemSaidaProg}"`,
+        `"${i.garagemSaidaReal}"`,
+        `"${i.transladoMin}"`,
+        `"${i.pontoInicial}"`,
+        `"${i.hProgInicio}"`,
+        `"${i.hRealInicio}"`,
+        `"${i.pontoFinal}"`,
+        `"${i.hProgFim}"`,
+        `"${i.hRealFim}"`,
+        `"${i.kmGaragem}"`,
+        `"${i.kmViagem}"`,
+        `"${i.kmTotal}"`,
+        `"${i.tempoViagem}"`,
+        `"${i.tempoTotal}"`,
+        `"${i.status}"`
+      ].join(';')
+    );
+
+    const csvContent = '\uFEFF' + headers.join(';') + '\r\n' + rows.join('\r\n');
+    downloadFile(`relatorio-diario-srt-${dateStr}.csv`, csvContent, 'text/csv;charset=utf-8;');
+    showToast(`Relatório do dia ${dateStr} exportado com sucesso!`, 'success');
+  }
+
   // ==================== VIEW 3: INFRAESTRUTURA & DAEMONS ====================
   function renderInfraView() {
     const live = window.SRT_SIM.getLiveStatus();
@@ -847,6 +1247,40 @@
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('srt_theme', next);
+    });
+
+    // ==================== LISTENERS DO RELATÓRIO DIÁRIO & REPLAY ====================
+    $('#relatorio-date-picker')?.addEventListener('change', (e) => {
+      selectedReportDate = e.target.value;
+      renderDailyReportView();
+    });
+    $('#btn-relatorio-today')?.addEventListener('click', () => {
+      selectedReportDate = new Date().toISOString().slice(0, 10);
+      const picker = $('#relatorio-date-picker');
+      if (picker) picker.value = selectedReportDate;
+      renderDailyReportView();
+    });
+    $('#btn-relatorio-yesterday')?.addEventListener('click', () => {
+      selectedReportDate = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const picker = $('#relatorio-date-picker');
+      if (picker) picker.value = selectedReportDate;
+      renderDailyReportView();
+    });
+    $('#btn-relatorio-17')?.addEventListener('click', () => {
+      selectedReportDate = '2026-11-17';
+      const picker = $('#relatorio-date-picker');
+      if (picker) picker.value = selectedReportDate;
+      renderDailyReportView();
+    });
+    $('#btn-relatorio-export-csv')?.addEventListener('click', () => {
+      exportDailyReportCSV(selectedReportDate);
+    });
+    $('#btn-relatorio-print')?.addEventListener('click', () => {
+      window.print();
+    });
+    $('#relatorio-search-input')?.addEventListener('input', (e) => {
+      reportSearchQuery = e.target.value.trim();
+      renderDailyReportView();
     });
 
     // ==================== CONTROLE DE ACESSO / LOGIN (NEON CLOUD) ====================
@@ -1313,7 +1747,10 @@
         .join('');
     }
 
+    initVehicleReplayFn = initVehicleReplay;
+
     function initVehicleReplay(v, customParams) {
+      initVehicleReplayFn = initVehicleReplay;
       if (!v) return;
       if (replayPlaying) {
         clearInterval(replayTimer);
