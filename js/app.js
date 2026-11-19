@@ -760,12 +760,16 @@
     return items;
   }
 
-  function renderDailyReportView() {
+  function renderDailyReportView(shouldFetchNeon = true) {
     const datePicker = $('#relatorio-date-picker');
     if (datePicker && !datePicker.value) {
       datePicker.value = selectedReportDate;
     } else if (datePicker) {
       selectedReportDate = datePicker.value;
+    }
+
+    if (shouldFetchNeon) {
+      fetchDailyReportFromNeon(selectedReportDate);
     }
 
     const allItems = getDailyReportData(selectedReportDate);
@@ -1027,6 +1031,84 @@
     showToast(`Relatório do dia ${dateStr} exportado com sucesso!`, 'success');
   }
 
+  async function syncDailyReportToNeon(dateStr, showToasts = true) {
+    const badge = $('#relatorio-db-badge');
+    if (badge) {
+      badge.textContent = 'Salvando no Neon...';
+      badge.className = 'pill pill-info';
+    }
+    const items = getDailyReportData(dateStr);
+    if (!items.length) {
+      if (showToasts) showToast('Nenhum dado para salvar', 'warn');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/daily-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateStr, items })
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        if (badge) {
+          badge.textContent = `✓ Neon Salvo (${data.savedCount || items.length} viagens)`;
+          badge.className = 'pill pill-ok';
+        }
+        if (showToasts) showToast(`Relatório salvo no Neon PostgreSQL (${data.savedCount || items.length} viagens)!`, 'success');
+      } else {
+        if (badge) {
+          badge.textContent = 'Neon: erro ao salvar';
+          badge.className = 'pill pill-warn';
+        }
+        if (showToasts) showToast(`Erro ao salvar no Neon: ${data?.error || 'falha de rede'}`, 'warn');
+      }
+    } catch (err) {
+      if (badge) {
+        badge.textContent = 'Neon: offline (cache local)';
+        badge.className = 'pill pill-muted';
+      }
+      if (showToasts) showToast('Não foi possível conectar ao Neon. Dados salvos localmente.', 'info');
+    }
+  }
+
+  let isFetchingNeon = false;
+  async function fetchDailyReportFromNeon(dateStr) {
+    if (isFetchingNeon) return;
+    isFetchingNeon = true;
+    const badge = $('#relatorio-db-badge');
+    if (badge) {
+      badge.textContent = 'Consultando Neon...';
+      badge.className = 'pill pill-info';
+    }
+
+    try {
+      const res = await fetch(`/api/daily-report?date=${encodeURIComponent(dateStr)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
+          saveDailyReportData(dateStr, data.items);
+          if (badge) {
+            badge.textContent = `✓ Neon PostgreSQL (${data.items.length} viagens)`;
+            badge.className = 'pill pill-ok';
+          }
+          if (selectedReportDate === dateStr) {
+            renderDailyReportView(false);
+          }
+          isFetchingNeon = false;
+          return;
+        }
+      }
+    } catch (e) {}
+
+    isFetchingNeon = false;
+    // Se não encontrou no Neon mas temos dados locais, sincroniza automaticamente
+    const localItems = getDailyReportData(dateStr);
+    if (localItems && localItems.length > 0) {
+      syncDailyReportToNeon(dateStr, false);
+    }
+  }
+
   // ==================== VIEW 3: INFRAESTRUTURA & DAEMONS ====================
   function renderInfraView() {
     const live = window.SRT_SIM.getLiveStatus();
@@ -1277,6 +1359,9 @@
     });
     $('#btn-relatorio-print')?.addEventListener('click', () => {
       window.print();
+    });
+    $('#btn-relatorio-sync-db')?.addEventListener('click', () => {
+      syncDailyReportToNeon(selectedReportDate, true);
     });
     $('#relatorio-search-input')?.addEventListener('input', (e) => {
       reportSearchQuery = e.target.value.trim();

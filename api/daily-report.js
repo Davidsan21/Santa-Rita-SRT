@@ -1,0 +1,239 @@
+/**
+ * Vercel Serverless Function — Armazenamento e Consulta de Relatórios Diários no Neon (PostgreSQL)
+ * Tabela: `daily_reports`
+ */
+const DEFAULT_NEON_URL =
+  'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
+
+let neonClient = null;
+
+function getSql() {
+  if (neonClient) return neonClient;
+  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || DEFAULT_NEON_URL;
+  if (!dbUrl) return null;
+  const { neon } = require('@neondatabase/serverless');
+  neonClient = neon(dbUrl);
+  return neonClient;
+}
+
+async function ensureTable(sql) {
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_reports (
+      id SERIAL PRIMARY KEY,
+      report_date DATE NOT NULL,
+      carro VARCHAR(32) NOT NULL,
+      placa VARCHAR(32),
+      tipo VARCHAR(64),
+      motorista VARCHAR(128),
+      cliente VARCHAR(32),
+      linha VARCHAR(255),
+      itinerario VARCHAR(64),
+      garagem_nome VARCHAR(128) DEFAULT 'Garagem SRT Cumbica (Dutra)',
+      garagem_saida_prog VARCHAR(16),
+      garagem_saida_real VARCHAR(16),
+      translado_min VARCHAR(32),
+      ponto_inicial VARCHAR(128),
+      h_prog_inicio VARCHAR(16),
+      h_real_inicio VARCHAR(16),
+      ponto_final VARCHAR(128),
+      h_prog_fim VARCHAR(16),
+      h_real_fim VARCHAR(16),
+      km_garagem NUMERIC(8,2) DEFAULT 0,
+      km_viagem NUMERIC(8,2) DEFAULT 0,
+      km_total NUMERIC(8,2) DEFAULT 0,
+      tempo_viagem VARCHAR(32),
+      tempo_total VARCHAR(32),
+      status VARCHAR(64),
+      raw_json JSONB,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE(report_date, carro, linha)
+    );
+  `;
+
+  await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_date ON daily_reports(report_date);`.catch(() => {});
+  await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_carro ON daily_reports(carro);`.catch(() => {});
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const sql = getSql();
+  if (!sql) {
+    return res.status(500).json({ ok: false, error: 'DATABASE_URL não configurada' });
+  }
+
+  try {
+    await ensureTable(sql);
+
+    // ==================== GET: Consultar Relatório por Data ====================
+    if (req.method === 'GET') {
+      const today = new Date().toISOString().slice(0, 10);
+      const dateParam = String(req.query?.date || req.query?.startDate || today).trim();
+      const carroParam = req.query?.carro ? String(req.query.carro).trim() : null;
+
+      let rows = [];
+      if (carroParam) {
+        rows = await sql`
+          SELECT * FROM daily_reports
+          WHERE report_date = ${dateParam}::DATE AND carro = ${carroParam}
+          ORDER BY h_prog_inicio ASC, id ASC;
+        `;
+      } else {
+        rows = await sql`
+          SELECT * FROM daily_reports
+          WHERE report_date = ${dateParam}::DATE
+          ORDER BY h_prog_inicio ASC, id ASC;
+        `;
+      }
+
+      const items = rows.map((r) => ({
+        id: r.id,
+        date: r.report_date ? r.report_date.toISOString().slice(0, 10) : dateParam,
+        carro: r.carro,
+        placa: r.placa,
+        tipo: r.tipo,
+        motorista: r.motorista,
+        cliente: r.cliente,
+        linha: r.linha,
+        itinerario: r.itinerario,
+        garagemNome: r.garagem_nome,
+        garagemSaidaProg: r.garagem_saida_prog,
+        garagemSaidaReal: r.garagem_saida_real,
+        transladoMin: r.translado_min,
+        pontoInicial: r.ponto_inicial,
+        hProgInicio: r.h_prog_inicio,
+        hRealInicio: r.h_real_inicio,
+        pontoFinal: r.ponto_final,
+        hProgFim: r.h_prog_fim,
+        hRealFim: r.h_real_fim,
+        kmGaragem: Number(r.km_garagem || 0),
+        kmViagem: Number(r.km_viagem || 0),
+        kmTotal: Number(r.km_total || 0),
+        tempoViagem: r.tempo_viagem,
+        tempoTotal: r.tempo_total,
+        status: r.status,
+        updatedAt: r.updated_at
+      }));
+
+      return res.status(200).json({
+        ok: true,
+        source: 'neon_postgresql',
+        date: dateParam,
+        total: items.length,
+        items
+      });
+    }
+
+    // ==================== POST: Salvar / Upsert Relatório Diário ====================
+    if (req.method === 'POST') {
+      let body = req.body;
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body); } catch { body = {}; }
+      }
+
+      const rawItems = Array.isArray(body?.items) ? body.items : (body ? [body] : []);
+      if (!rawItems.length) {
+        return res.status(400).json({ ok: false, error: 'Nenhum item de relatório fornecido para gravação' });
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      let savedCount = 0;
+
+      for (const item of rawItems) {
+        const reportDate = String(item.date || body?.date || today).slice(0, 10);
+        const carro = String(item.carro || '').trim();
+        const linha = String(item.linha || '').trim();
+        if (!carro || !linha) continue;
+
+        const placa = String(item.placa || '');
+        const tipo = String(item.tipo || '');
+        const motorista = String(item.motorista || '');
+        const cliente = String(item.cliente || '');
+        const itinerario = String(item.itinerario || 'Ida');
+        const garagemNome = String(item.garagemNome || 'Garagem SRT Cumbica (Dutra)');
+        const garagemSaidaProg = String(item.garagemSaidaProg || '');
+        const garagemSaidaReal = String(item.garagemSaidaReal || '');
+        const transladoMin = String(item.transladoMin || '');
+        const pontoInicial = String(item.pontoInicial || '');
+        const hProgInicio = String(item.hProgInicio || '');
+        const hRealInicio = String(item.hRealInicio || '');
+        const pontoFinal = String(item.pontoFinal || '');
+        const hProgFim = String(item.hProgFim || '');
+        const hRealFim = String(item.hRealFim || '');
+        const kmGaragem = Number(item.kmGaragem || 0);
+        const kmViagem = Number(item.kmViagem || 0);
+        const kmTotal = Number(item.kmTotal || 0);
+        const tempoViagem = String(item.tempoViagem || '');
+        const tempoTotal = String(item.tempoTotal || '');
+        const status = String(item.status || 'Concluída');
+        const rawJson = JSON.stringify(item);
+
+        await sql`
+          INSERT INTO daily_reports (
+            report_date, carro, placa, tipo, motorista, cliente, linha, itinerario,
+            garagem_nome, garagem_saida_prog, garagem_saida_real, translado_min,
+            ponto_inicial, h_prog_inicio, h_real_inicio,
+            ponto_final, h_prog_fim, h_real_fim,
+            km_garagem, km_viagem, km_total, tempo_viagem, tempo_total,
+            status, raw_json, updated_at
+          ) VALUES (
+            ${reportDate}::DATE, ${carro}, ${placa}, ${tipo}, ${motorista}, ${cliente}, ${linha}, ${itinerario},
+            ${garagemNome}, ${garagemSaidaProg}, ${garagemSaidaReal}, ${transladoMin},
+            ${pontoInicial}, ${hProgInicio}, ${hRealInicio},
+            ${pontoFinal}, ${hProgFim}, ${hRealFim},
+            ${kmGaragem}, ${kmViagem}, ${kmTotal}, ${tempoViagem}, ${tempoTotal},
+            ${status}, ${rawJson}::JSONB, NOW()
+          )
+          ON CONFLICT (report_date, carro, linha)
+          DO UPDATE SET
+            placa = EXCLUDED.placa,
+            tipo = EXCLUDED.tipo,
+            motorista = EXCLUDED.motorista,
+            cliente = EXCLUDED.cliente,
+            itinerario = EXCLUDED.itinerario,
+            garagem_nome = EXCLUDED.garagem_nome,
+            garagem_saida_prog = EXCLUDED.garagem_saida_prog,
+            garagem_saida_real = EXCLUDED.garagem_saida_real,
+            translado_min = EXCLUDED.translado_min,
+            ponto_inicial = EXCLUDED.ponto_inicial,
+            h_prog_inicio = EXCLUDED.h_prog_inicio,
+            h_real_inicio = EXCLUDED.h_real_inicio,
+            ponto_final = EXCLUDED.ponto_final,
+            h_prog_fim = EXCLUDED.h_prog_fim,
+            h_real_fim = EXCLUDED.h_real_fim,
+            km_garagem = EXCLUDED.km_garagem,
+            km_viagem = EXCLUDED.km_viagem,
+            km_total = EXCLUDED.km_total,
+            tempo_viagem = EXCLUDED.tempo_viagem,
+            tempo_total = EXCLUDED.tempo_total,
+            status = EXCLUDED.status,
+            raw_json = EXCLUDED.raw_json,
+            updated_at = NOW();
+        `;
+        savedCount++;
+      }
+
+      return res.status(200).json({
+        ok: true,
+        source: 'neon_postgresql',
+        message: `${savedCount} viagens do relatório diário salvas no Neon PostgreSQL`,
+        savedCount
+      });
+    }
+
+    return res.status(405).json({ ok: false, error: 'Método não permitido' });
+  } catch (error) {
+    console.error('Erro no handler daily-report:', error);
+    return res.status(500).json({
+      ok: false,
+      error: error.message || 'Erro ao comunicar com Neon PostgreSQL'
+    });
+  }
+};

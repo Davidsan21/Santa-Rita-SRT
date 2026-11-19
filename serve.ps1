@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$Port = 8080,
   [int[]]$TcpPorts = @(3329, 9999),
   [string]$AuttranSid = '',
@@ -556,6 +556,32 @@ try {
         $respObj = $respText | ConvertFrom-Json
         Add-ServerLog -Level 'NOTICE' -Source 'MSG:DISPATCH' -Message "Mensagem para Carro $carro (IMEI $imei): '$msg' -> Status: $($respObj.message)"
         Send-Json -Ctx $Ctx -Obj @{ ok = [bool]$respObj.success; message = $respObj.message; carro = $carro; imei = $imei }
+      } catch {
+        Send-Json -Ctx $Ctx -StatusCode 500 -Obj @{ ok = $false; error = $_.Exception.Message }
+      }
+      continue
+    }
+
+    if ($ReqPath -eq '/api/daily-report') {
+      try {
+        $bodyStr = ''
+        if ($Ctx.Request.HasEntityBody) {
+          $sr = New-Object System.IO.StreamReader($Ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
+          $bodyStr = $sr.ReadToEnd()
+        }
+        $queryStr = if ($Ctx.Request.Url.Query) { $Ctx.Request.Url.Query.TrimStart('?') } else { '' }
+        $method = $Ctx.Request.HttpMethod
+        $tmpBodyFile = [System.IO.Path]::GetTempFileName()
+        [System.IO.File]::WriteAllText($tmpBodyFile, $bodyStr, [System.Text.Encoding]::UTF8)
+        $cleanPath = $tmpBodyFile.Replace('\', '/')
+        $nodeScript = "const handler = require('./api/daily-report.js'); const fs = require('fs'); const qs = require('querystring'); const raw = fs.readFileSync('$cleanPath', 'utf8'); let b = {}; try { b = JSON.parse(raw); } catch (e) {}; const req = { method: '$method', query: qs.parse('$queryStr'), body: b }; const res = { setHeader(){}, status(c){ return { json(d){ process.stdout.write(JSON.stringify(d)); }, end(){ process.stdout.write('{}'); } }; } }; handler(req, res).then(() => { try { fs.unlinkSync('$cleanPath'); } catch(e){} }).catch(err => { process.stdout.write(JSON.stringify({ ok: false, error: err.message })); });"
+        $resJson = & node -e "$nodeScript"
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($resJson)
+        $Ctx.Response.StatusCode = 200
+        $Ctx.Response.ContentType = "application/json; charset=utf-8"
+        $Ctx.Response.ContentLength64 = $bytes.Length
+        $Ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+        $Ctx.Response.Close()
       } catch {
         Send-Json -Ctx $Ctx -StatusCode 500 -Obj @{ ok = $false; error = $_.Exception.Message }
       }
