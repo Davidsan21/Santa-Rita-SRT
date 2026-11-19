@@ -718,6 +718,23 @@
       const kmGaragem = Math.round((7.5 + ((idx * 3) % 6)) * 10) / 10;
       const kmTotal = Math.round((kmGaragem + kmViagem) * 10) / 10;
 
+      // 2ª Etapa: Chegada ao Ponto Inicial (Orbital GPS) e Tolerância
+      const minAntesInicio = 15 + (idx % 10);
+      const chegadaInicialReal = t.orbital || subtractMinutes(hProgSaida, minAntesInicio);
+      const toleranciaLimite = t.tolerancia || addMinutes(chegadaInicialReal, 10);
+
+      // 5ª Etapa: Encerramento da Operação (Fim de percurso e desligamento)
+      const encerramentoProg = addMinutes(hProgChegada, 25);
+      const encerramentoReal =
+        hRealFim !== '--:--' && hRealFim !== 'Em Trânsito' ? addMinutes(hRealFim, 20) : '--:--';
+
+      let conformidade = 'Pontual (Dentro da Tolerância)';
+      if (hRealInicio > hProgSaida) {
+        conformidade = 'Atrasado';
+      } else if (chegadaInicialReal <= toleranciaLimite) {
+        conformidade = 'Conforme · No Prazo';
+      }
+
       let status = 'Concluída';
       if (t.resChegada === 'Em Trânsito' || hRealFim === 'Em Trânsito' || (veh.ignOn && veh.speed > 5)) {
         status = 'Em Trânsito (Linha)';
@@ -742,11 +759,16 @@
         garagemSaidaReal,
         transladoMin: `${transladoMin} min`,
         pontoInicial: t.origem || 'Ponto Inicial',
+        chegadaInicialReal,
+        toleranciaLimite,
         hProgInicio: hProgSaida,
         hRealInicio,
         pontoFinal: t.destino || 'Ponto Final',
         hProgFim: hProgChegada,
         hRealFim,
+        encerramentoProg,
+        encerramentoReal,
+        conformidade,
         kmGaragem,
         kmViagem,
         kmTotal,
@@ -863,11 +885,9 @@
             return `
             <tr>
               <td>
-                <strong style="color:var(--text);font-size:13.5px;">Carro ${escHtml(item.carro)}</strong>
+                <strong style="color:var(--text);font-size:13px;">Carro ${escHtml(item.carro)}</strong>
+                <div style="font-size:12px;font-weight:600;color:var(--text);">${escHtml(item.motorista)}</div>
                 <div class="muted" style="font-size:11px;">${escHtml(item.tipo)}</div>
-              </td>
-              <td>
-                <strong style="color:var(--text);font-size:12.5px;">${escHtml(item.motorista)}</strong>
               </td>
               <td>
                 <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
@@ -877,7 +897,7 @@
                 <span class="muted" style="font-size:11px;">Sentido: ${escHtml(item.itinerario)}</span>
               </td>
               <td>
-                <div style="font-size:11.5px;font-weight:600;color:var(--text);">Garagem SRT Cumbica</div>
+                <div style="font-size:11.5px;font-weight:600;color:var(--text);">${escHtml(item.garagemNome || 'Garagem SRT')}</div>
                 <div style="font-size:11.5px;">
                   <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.garagemSaidaProg)}</strong>
                   · <span class="muted">Real:</span> <strong class="mono" style="color:#10b981;">${escHtml(item.garagemSaidaReal)}</strong>
@@ -886,8 +906,18 @@
               <td>
                 <div style="font-size:12px;font-weight:700;color:var(--primary);">${escHtml(item.pontoInicial)}</div>
                 <div style="font-size:11.5px;">
-                  <span class="muted">Chegada Início:</span> <strong class="mono">${escHtml(item.hProgInicio)}</strong>
-                  <span class="muted">(${escHtml(item.transladoMin)})</span>
+                  <span class="muted">Orbital (GPS):</span> <strong class="mono" style="color:#38bdf8;">${escHtml(item.chegadaInicialReal || item.hRealInicio)}</strong>
+                </div>
+                <div style="font-size:11px;color:var(--warn);">
+                  <span>Tolerância:</span> <strong class="mono">${escHtml(item.toleranciaLimite || '10 min')}</strong>
+                </div>
+              </td>
+              <td>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Ficha (Prog):</span> <strong class="mono">${escHtml(item.hProgInicio)}</strong>
+                </div>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Partida Real:</span> <strong class="mono" style="color:#10b981;">${escHtml(item.hRealInicio)}</strong>
                 </div>
               </td>
               <td>
@@ -898,20 +928,33 @@
                 </div>
               </td>
               <td>
-                <div style="font-size:12px;font-weight:700;"><strong class="mono">${escHtml(item.kmTotal)} km</strong></div>
-                <div class="muted" style="font-size:11px;">Linha: ${escHtml(item.kmViagem)} km · Transl: ${escHtml(item.kmGaragem)} km</div>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.encerramentoProg || addMinutes(item.hProgFim, 20))}</strong>
+                </div>
+                <div style="font-size:11.5px;">
+                  <span class="muted">Fim Real:</span> <strong class="mono" style="color:#94a3b8;">${escHtml(item.encerramentoReal || item.hRealFim)}</strong>
+                </div>
               </td>
-              <td>${statusPill}</td>
+              <td>
+                <div>
+                  <span class="pill ${String(item.conformidade || '').includes('Atrasado') ? 'pill-danger' : 'pill-ok'}" style="font-size:11px;">
+                    ${escHtml(item.conformidade || 'Pontual')}
+                  </span>
+                </div>
+                <div class="muted" style="font-size:11px;margin-top:2px;">
+                  ${escHtml(item.kmTotal)} km · ${escHtml(item.tempoTotal)}
+                </div>
+              </td>
               <td style="text-align:center;">
                 <button class="btn btn-primary btn-xs btn-open-report-replay"
                   data-carro="${escHtml(item.carro)}"
                   data-date="${escHtml(item.date)}"
                   data-start="${escHtml(item.garagemSaidaReal || item.garagemSaidaProg)}"
                   data-end="${escHtml(item.hRealFim !== '--:--' && item.hRealFim !== 'Em Trânsito' ? item.hRealFim : item.hProgFim)}"
-                  title="Ver Replay Real do Trajeto no Mapa"
+                  title="Acompanhar Rastreamento e Replay Real do Trajeto no Mapa"
                   style="background:#0284c7;border-color:#38bdf8;font-weight:700;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;box-shadow:0 2px 6px rgba(2,132,199,0.35);">
                   <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                  <span>Ver Replay</span>
+                  <span>Ver Trajeto</span>
                 </button>
               </td>
             </tr>

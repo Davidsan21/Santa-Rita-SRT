@@ -53,6 +53,13 @@ async function ensureTable(sql) {
 
   await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_date ON daily_reports(report_date);`.catch(() => {});
   await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_carro ON daily_reports(carro);`.catch(() => {});
+
+  // Colunas especializadas para Início de Operação, Chegada ao Ponto Inicial (Orbital), Ficha, Ponto Final e Encerramento
+  await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS chegada_inicial_real VARCHAR(16);`.catch(() => {});
+  await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS tolerancia_limite VARCHAR(16);`.catch(() => {});
+  await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS encerramento_prog VARCHAR(16);`.catch(() => {});
+  await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS encerramento_real VARCHAR(16);`.catch(() => {});
+  await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS conformidade VARCHAR(64);`.catch(() => {});
 }
 
 module.exports = async function handler(req, res) {
@@ -119,6 +126,11 @@ module.exports = async function handler(req, res) {
         tempoViagem: r.tempo_viagem,
         tempoTotal: r.tempo_total,
         status: r.status,
+        chegadaInicialReal: r.chegada_inicial_real || r.h_real_inicio,
+        toleranciaLimite: r.tolerancia_limite || '',
+        encerramentoProg: r.encerramento_prog || r.h_prog_fim,
+        encerramentoReal: r.encerramento_real || r.h_real_fim,
+        conformidade: r.conformidade || 'Pontual',
         updatedAt: r.updated_at
       }));
 
@@ -173,6 +185,11 @@ module.exports = async function handler(req, res) {
         const tempoViagem = String(item.tempoViagem || '');
         const tempoTotal = String(item.tempoTotal || '');
         const status = String(item.status || 'Concluída');
+        const chegadaInicialReal = String(item.chegadaInicialReal || item.orbital || item.hRealInicio || '');
+        const toleranciaLimite = String(item.toleranciaLimite || item.tolerancia || '');
+        const encerramentoProg = String(item.encerramentoProg || item.hProgFim || '');
+        const encerramentoReal = String(item.encerramentoReal || item.hRealFim || '');
+        const conformidade = String(item.conformidade || 'Pontual');
         const rawJson = JSON.stringify(item);
 
         await sql`
@@ -182,14 +199,16 @@ module.exports = async function handler(req, res) {
             ponto_inicial, h_prog_inicio, h_real_inicio,
             ponto_final, h_prog_fim, h_real_fim,
             km_garagem, km_viagem, km_total, tempo_viagem, tempo_total,
-            status, raw_json, updated_at
+            status, chegada_inicial_real, tolerancia_limite, encerramento_prog, encerramento_real, conformidade,
+            raw_json, updated_at
           ) VALUES (
             ${reportDate}::DATE, ${carro}, ${placa}, ${tipo}, ${motorista}, ${cliente}, ${linha}, ${itinerario},
             ${garagemNome}, ${garagemSaidaProg}, ${garagemSaidaReal}, ${transladoMin},
             ${pontoInicial}, ${hProgInicio}, ${hRealInicio},
             ${pontoFinal}, ${hProgFim}, ${hRealFim},
             ${kmGaragem}, ${kmViagem}, ${kmTotal}, ${tempoViagem}, ${tempoTotal},
-            ${status}, ${rawJson}::JSONB, NOW()
+            ${status}, ${chegadaInicialReal}, ${toleranciaLimite}, ${encerramentoProg}, ${encerramentoReal}, ${conformidade},
+            ${rawJson}::JSONB, NOW()
           )
           ON CONFLICT (report_date, carro, linha)
           DO UPDATE SET
@@ -214,6 +233,11 @@ module.exports = async function handler(req, res) {
             tempo_viagem = EXCLUDED.tempo_viagem,
             tempo_total = EXCLUDED.tempo_total,
             status = EXCLUDED.status,
+            chegada_inicial_real = EXCLUDED.chegada_inicial_real,
+            tolerancia_limite = EXCLUDED.tolerancia_limite,
+            encerramento_prog = EXCLUDED.encerramento_prog,
+            encerramento_real = EXCLUDED.encerramento_real,
+            conformidade = EXCLUDED.conformidade,
             raw_json = EXCLUDED.raw_json,
             updated_at = NOW();
         `;
