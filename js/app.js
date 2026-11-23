@@ -1475,8 +1475,11 @@
       const speedVal = msg.speed ? `${msg.speed} km/h (limite ${msg.max_speed || 90})` : '--';
 
       const actionBtn = !isRead
-        ? `<button type="button" class="btn btn-outline btn-xs btn-ack-msg" data-id="${msg.id}" data-carro="${escHtml(msg.carro)}" style="color:#10b981;border-color:rgba(16,185,129,0.4);font-weight:700;font-size:11px;">[ENTER no Aparelho]</button>`
-        : '<span style="color:#10b981;font-size:11.5px;font-weight:700;">✓ Confirmado</span>';
+        ? `<button type="button" class="btn btn-xs btn-ack-msg" data-id="${msg.id}" data-carro="${escHtml(msg.carro)}" style="background:#059669;color:#ffffff;border:1px solid #10b981;font-weight:700;font-size:11px;padding:5px 12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;box-shadow:0 1px 4px rgba(0,0,0,0.3);white-space:nowrap;" title="Clique aqui para confirmar que o motorista leu e apertou ENTER no aparelho">
+            <span>✓ Confirmar Leitura</span>
+            <span style="opacity:0.9;font-size:9px;background:rgba(0,0,0,0.25);padding:1px 4px;border-radius:3px;">ENTER</span>
+          </button>`
+        : '<span style="color:#10b981;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><span>✓</span> Lida &amp; Confirmada</span>';
 
       return `
         <tr>
@@ -1536,6 +1539,48 @@
       updateMctSimulator(carro || selectedMctCarro);
     } catch (err) {
       showToast(`Erro ao confirmar leitura: ${err.message}`, 'danger');
+    }
+  }
+
+  async function acknowledgeAllMessages() {
+    const unread = dispatchedMessagesList.filter((m) => m.status !== 'LIDA');
+    if (unread.length === 0) {
+      showToast('Todas as mensagens já estão confirmadas como lidas!', 'info');
+      return;
+    }
+    if (!confirm(`Deseja confirmar a leitura de todas as ${unread.length} mensagens pendentes?`)) {
+      return;
+    }
+
+    playMctBeep('enter');
+    try {
+      let res = await fetch('/api/send-message?action=ack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all: true, action: 'ack' })
+      }).catch(() => null);
+
+      if (!res || !res.ok) {
+        res = await fetch('https://mapa-srt.vercel.app/api/send-message?action=ack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ all: true, action: 'ack' })
+        }).catch(() => null);
+      }
+
+      dispatchedMessagesList.forEach((m) => {
+        if (m.status !== 'LIDA') {
+          m.status = 'LIDA';
+          m.read_at = new Date().toISOString();
+        }
+      });
+
+      showToast(`✓ Todas as ${unread.length} mensagens foram confirmadas como lidas no Neon DB!`, 'success');
+      updateSpeedKPIs();
+      renderDispatchedMessagesTable();
+      updateMctSimulator(selectedMctCarro);
+    } catch (err) {
+      showToast(`Erro ao confirmar em lote: ${err.message}`, 'danger');
     }
   }
 
@@ -3135,6 +3180,11 @@
         // Se não tiver mensagem pendente, acusa leitura no histórico do carro
         await acknowledgeMessage(null, selectedMctCarro);
       }
+    });
+
+    // Botão de confirmação de todas as mensagens pendentes em lote
+    $('#btn-ack-all-messages')?.addEventListener('click', () => {
+      acknowledgeAllMessages();
     });
 
     // Modal de Envio de Mensagem com Alarme

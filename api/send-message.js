@@ -73,7 +73,14 @@ module.exports = async function handler(req, res) {
       const carro = String(body.carro || '').trim();
 
       let updated;
-      if (msgId) {
+      if (body.all === true || req.query?.all === 'true') {
+        updated = await sql`
+          UPDATE dispatched_messages
+          SET status = 'LIDA', read_at = NOW()
+          WHERE status = 'ENVIADA'
+          RETURNING id, carro, imei, msg, status, sent_at, read_at
+        `;
+      } else if (msgId) {
         updated = await sql`
           UPDATE dispatched_messages
           SET status = 'LIDA', read_at = NOW()
