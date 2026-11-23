@@ -141,6 +141,18 @@
             <span>Frota, Metas &amp; CDF</span>
           </span>
         </button>
+        <button class="nav-btn" data-tab="velocidade-mensagens" title="Velocidade &amp; Mensagens ao Aparelho de Bordo">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+              <path d="M7 19a9.96 9.96 0 0 1-3-7" />
+              <path d="M20 12a9.96 9.96 0 0 1-3 7" />
+            </svg>
+            <span>Velocidade &amp; Aparelho</span>
+          </span>
+          <span id="nav-overspeed-count" class="nav-badge" style="display:none;background:#ef4444;color:#fff;">0</span>
+        </button>
         <button class="nav-btn" data-tab="relatorios" title="Relatório Diário de Saída &amp; Replay de Viagens">
           <span class="nav-btn-inner">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -654,6 +666,187 @@
           </div>
         </section>
 
+        <!-- VIEW: VELOCIDADE & MENSAGENS AO APARELHO DE BORDO (AUTTRAN / CITTATI) -->
+        <section id="view-velocidade-mensagens" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Controle de Velocidade Máxima &amp; Mensagens ao Aparelho de Bordo</h2>
+              <span class="muted" style="font-size:12.5px;">Monitoramento contínuo dos 26 veículos · Alerta sonoro automático no teclado de bordo em excesso de velocidade · Confirmação de leitura [ENTER] do motorista salva no Neon DB</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="pill pill-ok" id="badge-total-limits">26 Veículos Configurados</span>
+              <span class="pill pill-info" id="badge-total-dispatched">0 Mensagens no Histórico</span>
+              <button id="btn-refresh-speed-messages" class="btn btn-outline btn-sm">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <span>Atualizar Dados</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Cards de Indicadores Rápidos -->
+          <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));margin-bottom:14px;">
+            <div class="kpi-card">
+              <div class="kpi-label">Limite Padrão da Frota</div>
+              <div class="kpi-value" id="kpi-default-speed">90 <small style="font-size:14px;color:#94a3b8;">km/h</small></div>
+              <div class="kpi-sub muted">Carro 205 ajustado para 60 km/h</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Veículos Acima do Limite (Agora)</div>
+              <div class="kpi-value" id="kpi-overspeed-now" style="color:#ef4444;">0</div>
+              <div class="kpi-sub muted">Disparo de alerta sonoro automático</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Mensagens Enviadas ao Visor</div>
+              <div class="kpi-value" id="kpi-msg-sent" style="color:#38bdf8;">0</div>
+              <div class="kpi-sub muted">Transmitidas via GPRS ao aparelho</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Lidas pelo Motorista [ENTER]</div>
+              <div class="kpi-value" id="kpi-msg-read" style="color:#10b981;">0</div>
+              <div class="kpi-sub muted">Taxa de Confirmação: <strong id="kpi-msg-rate">100%</strong></div>
+            </div>
+          </div>
+
+          <!-- Painel Principal em 2 Colunas: Configuração dos 26 Carros + Simulador MCT / Aparelho -->
+          <div class="two-col" style="grid-template-columns: 1fr 340px; gap: 16px; margin-bottom: 16px;">
+            <!-- Coluna 1: Tabela de Controle de Velocidade dos 26 Veículos -->
+            <div class="panel-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                <div>
+                  <h3 style="margin:0;display:flex;align-items:center;gap:8px;">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                    Cadastro Oficial &amp; Limites de Velocidade (26 Veículos Cittati)
+                  </h3>
+                  <span class="muted" style="font-size:11.5px;">Altere a velocidade máxima de qualquer carro. O limite é salvo no Neon DB e vigiado pelo sistema.</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <div style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,0.06);padding:3px 8px;border-radius:6px;border:1px solid var(--border);">
+                    <span style="font-size:11.5px;color:#cbd5e1;">Mudar Todos:</span>
+                    <input type="number" id="input-bulk-speed" value="90" min="30" max="120" style="width:55px;padding:3px 5px;background:var(--surface-2);color:#fff;border:1px solid var(--border);border-radius:4px;font-size:12px;font-weight:700;" />
+                    <button id="btn-apply-bulk-speed" class="btn btn-outline btn-xs" style="font-size:11px;">Aplicar</button>
+                  </div>
+                  <input type="text" id="filter-speed-carro" placeholder="Filtrar Carro..." style="width:110px;padding:4px 8px;background:var(--surface-2);color:#fff;border:1px solid var(--border);border-radius:6px;font-size:11.5px;" />
+                </div>
+              </div>
+
+              <div class="table-wrap" style="max-height:430px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Carro</th>
+                      <th>IMEI (Aparelho)</th>
+                      <th>Capacidade</th>
+                      <th>Vel. Atual (GPS)</th>
+                      <th>Limite Vel. (km/h)</th>
+                      <th>Status de Velocidade</th>
+                      <th style="text-align:right;">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="speed-limits-tbody">
+                    <!-- Preenchido via JavaScript -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Coluna 2: Réplica Visual do Aparelho de Bordo Auttran (Conforme Foto do Usuário) -->
+            <div class="panel-card" style="display:flex;flex-direction:column;gap:12px;">
+              <h3 style="margin:0;display:flex;align-items:center;gap:8px;">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                Aparelho de Bordo (Visor &amp; Teclado)
+              </h3>
+              <p class="muted" style="margin:0;font-size:11px;line-height:1.4;">
+                Réplica do terminal Auttran instalado no veículo (foto enviada). Quando o motorista aperta <strong>ENTER</strong> no teclado, a mensagem é dada como lida.
+              </p>
+
+              <!-- Caixa do Aparelho Físico -->
+              <div class="mct-terminal-device" style="background:#0f172a;border:2px solid #334155;border-radius:14px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,0.6);display:flex;flex-direction:column;gap:12px;">
+                <!-- Display LCD Amarelo Estilo Auttran -->
+                <div class="mct-lcd-screen" style="background:#facc15;color:#1e293b;border:3px solid #ca8a04;border-radius:8px;padding:10px 12px;font-family:'Courier New', monospace;box-shadow:inset 0 2px 6px rgba(0,0,0,0.35);">
+                  <div style="display:flex;justify-content:space-between;border-bottom:1px solid #a16207;padding-bottom:3px;margin-bottom:6px;font-size:10.5px;font-weight:700;">
+                    <span>GPS [1] [2] AVL-ONLINE</span>
+                    <span id="mct-lcd-clock">12:00</span>
+                  </div>
+                  <div style="font-size:10.5px;font-weight:800;letter-spacing:0.5px;margin-bottom:4px;color:#78350f;">
+                    ===Envia Mensagem===
+                  </div>
+                  <div id="mct-lcd-body" style="font-size:11.5px;font-weight:700;line-height:1.35;min-height:48px;word-break:break-word;">
+                    AutoCadastro: 1<br><span style="color:#047857;">Nenhuma mensagem pendente no visor.</span>
+                  </div>
+                  <div style="text-align:right;font-size:9.5px;margin-top:4px;color:#854d0e;font-weight:700;">
+                    <span id="mct-lcd-carro-badge">Carro 201</span>
+                  </div>
+                </div>
+
+                <!-- Teclado Físico Emulado -->
+                <div style="background:#1e293b;border-radius:10px;padding:10px;border:1px solid #475569;">
+                  <div style="font-size:9.5px;color:#94a3b8;font-weight:800;letter-spacing:1px;text-align:center;margin-bottom:8px;">STATUS · TECLADO DE BORDO</div>
+                  <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;">
+                    <button class="mct-key" type="button">LOG<br><small>7</small></button>
+                    <button class="mct-key" type="button">▲<br><small>8</small></button>
+                    <button class="mct-key" type="button">MENU<br><small>9</small></button>
+                    <button class="mct-key" type="button">◄<br><small>4</small></button>
+                    <button class="mct-key" type="button">MSG<br><small>5</small></button>
+                    <button class="mct-key" type="button">►<br><small>6</small></button>
+                    <button class="mct-key" type="button">1<br><small>—</small></button>
+                    <button class="mct-key" type="button">▼<br><small>2</small></button>
+                    <button class="mct-key" type="button">FUNC<br><small>3</small></button>
+                    <button class="mct-key" type="button" style="color:#f87171;">ESC<br><small>0</small></button>
+                    <button class="mct-key" type="button">0<br><small>—</small></button>
+                    <button id="btn-mct-enter" class="mct-key mct-key-enter" type="button" title="Apertar tecla ENTER no aparelho para confirmar leitura">
+                      ENTER<br><small>✓ LIDO</small>
+                    </button>
+                  </div>
+                </div>
+                <div style="font-size:10px;color:#94a3b8;text-align:center;">
+                  Pressione a tecla <strong>ENTER</strong> para simular o motorista confirmando a leitura no visor.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabela 2: Histórico Completo de Mensagens Transmitidas & Auditoria de Leitura -->
+          <div class="panel-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+              <div>
+                <h3 style="margin:0;display:flex;align-items:center;gap:8px;">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  Auditoria de Mensagens ao Aparelho &amp; Confirmação de Leitura [ENTER] (Neon DB)
+                </h3>
+                <span class="muted" style="font-size:11.5px;">Registro permanente com data e hora exata de envio e de quando o motorista deu ENTER no teclado.</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button id="btn-open-new-msg-modal" class="btn btn-primary btn-sm">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span>Nova Mensagem com Alarme</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th># ID</th>
+                    <th>Carro</th>
+                    <th>IMEI</th>
+                    <th>Mensagem Exibida no Visor</th>
+                    <th>Alarme Sonoro</th>
+                    <th>Vel. no Disparo</th>
+                    <th>Tipo</th>
+                    <th>Data / Hora Envio</th>
+                    <th>Status &amp; Data Leitura [ENTER]</th>
+                    <th style="text-align:right;">Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="dispatched-messages-tbody">
+                  <!-- Preenchido via JavaScript -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW: RELATÓRIO DIÁRIO (GARAGEM -> INÍCIO -> FINAL) & REPLAY REAL -->
         <section id="view-relatorios" class="view-section">
           <div class="section-header">
@@ -1011,6 +1204,55 @@
               <span>Salvar &amp; Conectar Chave</span>
             </button>
             <button type="button" id="btn-auttran-stop" class="btn btn-outline" style="flex:1;padding:10px 12px;">Pausar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DISPARO DE MENSAGEM / ALARME AO APARELHO -->
+  <div id="new-msg-modal" class="author-modal hidden" style="z-index: 100002;">
+    <div class="author-modal-card" style="max-width: 500px; width: 92%;">
+      <div class="author-modal-header">
+        <div style="width:40px;height:40px;border-radius:10px;background:rgba(2,132,199,0.2);color:#38bdf8;display:flex;align-items:center;justify-content:center;font-size:20px;">
+          📢
+        </div>
+        <div style="flex:1;">
+          <h3 style="margin:0;font-size:16px;color:#fff;">Enviar Mensagem ao Aparelho de Bordo</h3>
+          <span class="muted" style="font-size:12px;">Transmite para o visor amarelo do veículo via Auttran CCO</span>
+        </div>
+        <button id="btn-close-new-msg-modal" class="icon-btn">&times;</button>
+      </div>
+
+      <div class="author-modal-body">
+        <form id="form-dispatch-custom-msg" style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <label style="display:block;font-size:11.5px;color:#cbd5e1;font-weight:600;margin-bottom:4px;">Selecione o Veículo / Frota *</label>
+            <select id="select-msg-vehicle" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:#fff;font-size:13px;" required>
+              <!-- Preenchido via JS com os 26 carros -->
+            </select>
+          </div>
+
+          <div>
+            <label style="display:block;font-size:11.5px;color:#cbd5e1;font-weight:600;margin-bottom:4px;">Texto da Mensagem (Aparece no Display LCD) *</label>
+            <textarea id="input-custom-msg-text" rows="3" placeholder="Ex: ATENÇÃO: Reduza a velocidade imediatamente e confirme no ENTER..." style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:#fff;font-size:13px;resize:vertical;" required></textarea>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-xs btn-quick-msg-template" data-text="ATENCAO: Excesso de velocidade detectado! Reduza imediatamente e aperte ENTER.">⚠️ Excesso Vel.</button>
+              <button type="button" class="btn btn-outline btn-xs btn-quick-msg-template" data-text="FAVOR ENTRAR EM CONTATO COM O CCO ASSIM QUE PARAR O VEICULO.">📞 Ligar CCO</button>
+              <button type="button" class="btn btn-outline btn-xs btn-quick-msg-template" data-text="VIAGEM INICIADA COM SUCESSO. BOM TRABALHO! CONDUZA COM SEGURANCA.">🟢 Início Viagem</button>
+            </div>
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(234,179,8,0.14);border:1px solid rgba(234,179,8,0.35);color:#facc15;font-weight:700;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="check-custom-msg-alarm" checked style="width:16px;height:16px;accent-color:#eab308;cursor:pointer;" />
+            <span>🔔 Tocar Apito Sonoro (Alarme) no Teclado do Aparelho</span>
+          </label>
+
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button type="submit" id="btn-submit-custom-msg" class="btn btn-primary" style="flex:2;padding:10px;font-weight:700;">
+              Transmitir ao Aparelho
+            </button>
+            <button type="button" id="btn-cancel-custom-msg" class="btn btn-outline" style="flex:1;">Cancelar</button>
           </div>
         </form>
       </div>

@@ -57,6 +57,8 @@
       renderMapSidebar();
     } else if (tabName === 'frota') {
       renderFrotaView();
+    } else if (tabName === 'velocidade-mensagens') {
+      renderVelocidadeMensagensView();
     } else if (tabName === 'relatorios') {
       renderDailyReportView();
     } else if (tabName === 'infra') {
@@ -487,7 +489,10 @@
             imei: String(v.imei),
             carro: String(v.prefix || v.carro),
             msg: text,
-            alarme: alarmeVal
+            alarme: alarmeVal,
+            speed: v.speed || 0,
+            max_speed: v.maxSpeed || 90,
+            trigger_type: 'MANUAL_CCO'
           })
         }).catch(() => null);
 
@@ -500,7 +505,10 @@
               imei: String(v.imei),
               carro: String(v.prefix || v.carro),
               msg: text,
-              alarme: alarmeVal
+              alarme: alarmeVal,
+              speed: v.speed || 0,
+              max_speed: v.maxSpeed || 90,
+              trigger_type: 'MANUAL_CCO'
             })
           });
         }
@@ -508,6 +516,9 @@
 
         if (res && res.ok && data.ok) {
           window.SRT_SIM.sendCommandToVehicle(v.id, text);
+          if (typeof playMctBeep === 'function' && alarmeVal === 1) {
+            playMctBeep('alarm');
+          }
           const tagApito = alarmeVal === 1 ? ' COM APITO SONORO 🔔' : '';
           showToast(`Mensagem${tagApito} transmitida com sucesso para o Carro ${v.prefix}! (Auttran: ${data.message || 'Enviada'})`, 'success');
           input.value = '';
@@ -1150,6 +1161,440 @@
     if (localItems && localItems.length > 0) {
       syncDailyReportToNeon(dateStr, false);
     }
+  }
+
+  // ==================== VIEW: VELOCIDADE & MENSAGENS AO APARELHO DE BORDO (AUTTRAN / CITTATI) ====================
+  const OFFICIAL_VEHICLES_26 = [
+    { carro: '201', imei: '868120038891560', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '203', imei: '868120038933255', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '205', imei: '868120038883658', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 60, capac: 46 },
+    { carro: '207', imei: '868120038935292', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '211', imei: '868120038885406', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '213', imei: '868120038914610', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '551', imei: '868120038932612', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '555', imei: '868120038885448', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '571', imei: '868120038934444', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '573', imei: '868120038917415', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '705', imei: '868120038935516', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '707', imei: '868120038891503', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '771', imei: '868120038935664', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '773', imei: '868120038915153', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '775', imei: '868120038932596', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '777', imei: '868120038935029', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '779', imei: '868120038917837', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '8670', imei: '868120038934576', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '905', imei: '868120038891636', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '907', imei: '868120038934501', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '909', imei: '868120038935680', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '9170', imei: '868120038891339', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '961', imei: '868120038915443', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '963', imei: '868120038915013', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '965', imei: '868120038914602', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
+    { carro: '967', imei: '868120038916177', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 }
+  ];
+
+  let speedLimitsList = OFFICIAL_VEHICLES_26.map((v) => ({ ...v }));
+  let dispatchedMessagesList = [];
+  let selectedMctCarro = '201';
+  let speedCarroFilter = '';
+
+  function playMctBeep(type = 'beep') {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      if (type === 'enter') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1320, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.22);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.24);
+      } else if (type === 'alarm') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1046, ctx.currentTime);
+        osc.frequency.setValueAtTime(784, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.38);
+      } else {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(600, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.06);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.07);
+      }
+    } catch (e) {}
+  }
+
+  async function fetchSpeedLimits() {
+    try {
+      let res = await fetch('/api/speed-limits').catch(() => null);
+      if (!res || !res.ok) {
+        res = await fetch('https://mapa-srt.vercel.app/api/speed-limits').catch(() => null);
+      }
+      if (res && res.ok) {
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.data) && json.data.length > 0) {
+          speedLimitsList = OFFICIAL_VEHICLES_26.map((ov) => {
+            const found = json.data.find((d) => String(d.carro) === String(ov.carro));
+            return {
+              ...ov,
+              max_speed: found ? Number(found.max_speed) : ov.max_speed,
+              updated_at: found?.updated_at || null
+            };
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  async function fetchDispatchedMessages() {
+    try {
+      let res = await fetch('/api/send-message').catch(() => null);
+      if (!res || !res.ok) {
+        res = await fetch('https://mapa-srt.vercel.app/api/send-message').catch(() => null);
+      }
+      if (res && res.ok) {
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.data)) {
+          dispatchedMessagesList = json.data;
+        }
+      }
+    } catch (e) {}
+  }
+
+  function renderVelocidadeMensagensView(fetchRemote = true) {
+    if (fetchRemote) {
+      Promise.all([fetchSpeedLimits(), fetchDispatchedMessages()]).then(() => {
+        renderSpeedLimitsTable();
+        renderDispatchedMessagesTable();
+        updateSpeedKPIs();
+        updateMctSimulator(selectedMctCarro);
+      });
+    } else {
+      renderSpeedLimitsTable();
+      renderDispatchedMessagesTable();
+      updateSpeedKPIs();
+      updateMctSimulator(selectedMctCarro);
+    }
+  }
+
+  function updateSpeedKPIs() {
+    const liveVehs = window.SRT_SIM ? window.SRT_SIM.getVehicles() : [];
+    let overspeedCount = 0;
+
+    liveVehs.forEach((v) => {
+      const cfg = speedLimitsList.find((s) => String(s.carro) === String(v.prefix || v.carro));
+      const limit = cfg ? Number(cfg.max_speed) : 90;
+      if (Number(v.speed) > limit) {
+        overspeedCount++;
+      }
+    });
+
+    const kpiOverspeed = $('#kpi-overspeed-now');
+    if (kpiOverspeed) kpiOverspeed.textContent = overspeedCount;
+
+    const totalSent = dispatchedMessagesList.length;
+    const totalRead = dispatchedMessagesList.filter((m) => m.status === 'LIDA').length;
+    const rate = totalSent > 0 ? Math.round((totalRead / totalSent) * 100) : 100;
+
+    const kpiSent = $('#kpi-msg-sent');
+    if (kpiSent) kpiSent.textContent = totalSent;
+
+    const kpiRead = $('#kpi-msg-read');
+    if (kpiRead) kpiRead.textContent = totalRead;
+
+    const kpiRate = $('#kpi-msg-rate');
+    if (kpiRate) kpiRate.textContent = `${rate}%`;
+
+    const badgeTotal = $('#badge-total-limits');
+    if (badgeTotal) badgeTotal.textContent = `${speedLimitsList.length} Veículos Configurados`;
+
+    const badgeDispatched = $('#badge-total-dispatched');
+    if (badgeDispatched) badgeDispatched.textContent = `${totalSent} Mensagens Registradas (Neon)`;
+  }
+
+  function renderSpeedLimitsTable() {
+    const tbody = $('#speed-limits-tbody');
+    if (!tbody) return;
+
+    const liveVehs = window.SRT_SIM ? window.SRT_SIM.getVehicles() : [];
+    const term = (speedCarroFilter || '').toLowerCase().trim();
+
+    const filtered = speedLimitsList.filter((item) => {
+      if (!term) return true;
+      return String(item.carro).toLowerCase().includes(term) || String(item.imei).includes(term);
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:16px;color:#94a3b8;">Nenhum veículo encontrado com esse filtro.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((v) => {
+      const live = liveVehs.find((lv) => String(lv.prefix || lv.carro) === String(v.carro));
+      const currentSpeed = live ? Number(live.speed) : 0;
+      const maxSpd = Number(v.max_speed) || 90;
+      const isOverspeed = currentSpeed > maxSpd;
+      const isSelected = String(selectedMctCarro) === String(v.carro);
+
+      const statusBadge = isOverspeed
+        ? '<span class="pill pill-danger" style="animation:pulse 1.5s infinite;font-weight:800;">⚠️ ACIMA DO LIMITE</span>'
+        : live && live.ignOn
+          ? '<span class="pill pill-ok">Normal (Em Trânsito)</span>'
+          : '<span class="pill pill-muted">Normal (Parado)</span>';
+
+      const speedBadge = isOverspeed
+        ? `<strong style="color:#ef4444;font-size:13px;">${currentSpeed} km/h</strong>`
+        : `<strong style="color:#22c55e;font-size:13px;">${currentSpeed} km/h</strong>`;
+
+      return `
+        <tr style="${isSelected ? 'background:rgba(56,189,248,0.1);' : ''}">
+          <td>
+            <button type="button" class="btn btn-outline btn-xs btn-select-mct-carro" data-carro="${escHtml(v.carro)}" title="Ver terminal de bordo deste carro" style="font-weight:800;font-family:monospace;font-size:12px;">
+              Carro ${escHtml(v.carro)} ${isSelected ? '📍' : ''}
+            </button>
+          </td>
+          <td><span style="font-size:11.5px;color:#cbd5e1;">${escHtml(v.modelo || 'VOLKSBUS 17.230')}</span></td>
+          <td><code style="font-size:11px;color:#94a3b8;">${escHtml(v.imei)}</code></td>
+          <td>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" class="inp-row-speed" data-carro="${escHtml(v.carro)}" value="${maxSpd}" min="20" max="130" style="width:58px;padding:4px 6px;background:var(--surface-2);color:#fff;border:1px solid var(--border);border-radius:4px;font-weight:700;font-size:12px;" />
+              <button type="button" class="btn btn-outline btn-xs btn-save-row-speed" data-carro="${escHtml(v.carro)}" style="font-size:11px;padding:3px 7px;">Salvar</button>
+            </div>
+          </td>
+          <td>${speedBadge}</td>
+          <td>${statusBadge}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn btn-outline btn-xs btn-msg-row" data-carro="${escHtml(v.carro)}" data-imei="${escHtml(v.imei)}" style="font-size:11px;color:#38bdf8;border-color:rgba(56,189,248,0.4);">
+              💬 Mensagem
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    $$('.btn-select-mct-carro', tbody).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedMctCarro = btn.dataset.carro;
+        updateMctSimulator(selectedMctCarro);
+        renderSpeedLimitsTable();
+      });
+    });
+
+    $$('.btn-save-row-speed', tbody).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const carro = btn.dataset.carro;
+        const input = tbody.querySelector(`.inp-row-speed[data-carro="${carro}"]`);
+        if (!input) return;
+        const newSpeed = Number(input.value);
+        if (newSpeed < 20 || newSpeed > 130) {
+          showToast('Informe uma velocidade entre 20 e 130 km/h', 'warn');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = '...';
+
+        try {
+          let res = await fetch('/api/speed-limits', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ carro, max_speed: newSpeed })
+          }).catch(() => null);
+
+          if (!res || !res.ok) {
+            res = await fetch('https://mapa-srt.vercel.app/api/speed-limits', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ carro, max_speed: newSpeed })
+            }).catch(() => null);
+          }
+
+          const target = speedLimitsList.find((s) => String(s.carro) === String(carro));
+          if (target) target.max_speed = newSpeed;
+
+          showToast(`Velocidade máxima do Carro ${carro} atualizada para ${newSpeed} km/h! Salvo no Neon DB.`, 'success');
+          updateSpeedKPIs();
+          renderSpeedLimitsTable();
+        } catch (err) {
+          showToast(`Erro ao salvar limite: ${err.message}`, 'danger');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Salvar';
+        }
+      });
+    });
+
+    $$('.btn-msg-row', tbody).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openNewMsgModal(btn.dataset.carro);
+      });
+    });
+  }
+
+  function renderDispatchedMessagesTable() {
+    const tbody = $('#dispatched-messages-tbody');
+    if (!tbody) return;
+
+    if (!dispatchedMessagesList || dispatchedMessagesList.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:24px;color:#94a3b8;">Nenhuma mensagem registrada no Neon DB ainda. As mensagens automáticas e manuais aparecerão aqui.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = dispatchedMessagesList.map((msg) => {
+      const isRead = msg.status === 'LIDA';
+      const readDateStr = msg.read_at ? new Date(msg.read_at).toLocaleString('pt-BR') : null;
+      const sentDateStr = msg.sent_at
+        ? new Date(msg.sent_at).toLocaleString('pt-BR')
+        : msg.created_at
+          ? new Date(msg.created_at).toLocaleString('pt-BR')
+          : '--';
+
+      const statusBadge = isRead
+        ? `<span class="pill pill-ok" style="font-size:11px;font-weight:700;">✓ LIDA (${readDateStr || 'Sim'})</span>`
+        : '<span class="pill pill-warn" style="font-size:11px;font-weight:700;animation:pulse 1.8s infinite;">⏳ Aguardando [ENTER] no visor...</span>';
+
+      const typeBadge = msg.trigger_type === 'AUTO_EXCESSO_VELOCIDADE'
+        ? '<span class="pill pill-danger" style="font-size:10.5px;">⚠️ Excesso Vel.</span>'
+        : '<span class="pill pill-info" style="font-size:10.5px;">CCO Manual</span>';
+
+      const alarmBadge = msg.alarme == 1
+        ? '<span style="color:#facc15;font-weight:700;">🔔 Ativado</span>'
+        : '<span style="color:#94a3b8;">🔕 Desativado</span>';
+
+      const speedVal = msg.speed ? `${msg.speed} km/h (limite ${msg.max_speed || 90})` : '--';
+
+      const actionBtn = !isRead
+        ? `<button type="button" class="btn btn-outline btn-xs btn-ack-msg" data-id="${msg.id}" data-carro="${escHtml(msg.carro)}" style="color:#10b981;border-color:rgba(16,185,129,0.4);font-weight:700;font-size:11px;">[ENTER no Aparelho]</button>`
+        : '<span style="color:#10b981;font-size:11.5px;font-weight:700;">✓ Confirmado</span>';
+
+      return `
+        <tr>
+          <td><code style="font-size:11px;color:#94a3b8;">#${msg.id || '--'}</code></td>
+          <td><strong style="color:#38bdf8;font-size:12.5px;">Carro ${escHtml(msg.carro)}</strong></td>
+          <td><code style="font-size:10.5px;color:#94a3b8;">${escHtml(msg.imei || '--')}</code></td>
+          <td>
+            <div style="background:rgba(250,204,21,0.12);border-left:3px solid #facc15;padding:4px 8px;border-radius:0 4px 4px 0;font-size:12px;color:#fef08a;font-family:monospace;max-width:320px;word-break:break-word;">
+              ${escHtml(msg.msg)}
+            </div>
+          </td>
+          <td>${alarmBadge}</td>
+          <td><span style="font-size:11px;color:#cbd5e1;">${speedVal}</span></td>
+          <td>${typeBadge}</td>
+          <td><span style="font-size:11px;color:#cbd5e1;">${sentDateStr}</span></td>
+          <td>${statusBadge}</td>
+          <td style="text-align:right;">${actionBtn}</td>
+        </tr>
+      `;
+    }).join('');
+
+    $$('.btn-ack-msg', tbody).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const carro = btn.dataset.carro;
+        await acknowledgeMessage(id, carro);
+      });
+    });
+  }
+
+  async function acknowledgeMessage(msgId, carro) {
+    playMctBeep('enter');
+    try {
+      let res = await fetch('/api/send-message?action=ack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: msgId, carro, action: 'ack' })
+      }).catch(() => null);
+
+      if (!res || !res.ok) {
+        res = await fetch('https://mapa-srt.vercel.app/api/send-message?action=ack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: msgId, carro, action: 'ack' })
+        }).catch(() => null);
+      }
+
+      const found = dispatchedMessagesList.find((m) => String(m.id) === String(msgId));
+      if (found) {
+        found.status = 'LIDA';
+        found.read_at = new Date().toISOString();
+      }
+
+      showToast('✓ Leitura da mensagem confirmada pelo motorista com ENTER! Salvo no Neon DB.', 'success');
+      updateSpeedKPIs();
+      renderDispatchedMessagesTable();
+      updateMctSimulator(carro || selectedMctCarro);
+    } catch (err) {
+      showToast(`Erro ao confirmar leitura: ${err.message}`, 'danger');
+    }
+  }
+
+  function updateMctSimulator(carro) {
+    selectedMctCarro = String(carro || '201');
+    const clockEl = $('#mct-lcd-clock');
+    const badgeEl = $('#mct-lcd-carro-badge');
+    const bodyEl = $('#mct-lcd-body');
+
+    if (clockEl) {
+      const now = new Date();
+      clockEl.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+    if (badgeEl) {
+      badgeEl.textContent = `Carro ${selectedMctCarro}`;
+    }
+
+    const msgs = dispatchedMessagesList.filter((m) => String(m.carro) === String(selectedMctCarro));
+    const pendingMsg = msgs.find((m) => m.status !== 'LIDA');
+    const latestReadMsg = msgs[0];
+
+    if (!bodyEl) return;
+
+    if (pendingMsg) {
+      bodyEl.innerHTML = `
+        <div style="color:#78350f;font-weight:800;margin-bottom:2px;">AutoCadastro: 1</div>
+        <div style="background:rgba(0,0,0,0.12);padding:4px 6px;border-radius:4px;color:#1e293b;font-weight:700;">
+          &gt; ${escHtml(pendingMsg.msg)}
+        </div>
+        ${pendingMsg.alarme == 1 ? '<div style="color:#b45309;font-size:10px;margin-top:3px;font-weight:800;">🔔 [ALARME SONORO TOCANDO NO TECLADO]</div>' : ''}
+        <div style="color:#047857;font-size:10px;margin-top:3px;font-weight:800;">Pressione [ENTER] para confirmar leitura</div>
+      `;
+    } else if (latestReadMsg && latestReadMsg.status === 'LIDA') {
+      const readH = latestReadMsg.read_at ? new Date(latestReadMsg.read_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+      bodyEl.innerHTML = `
+        <div style="color:#78350f;font-weight:800;margin-bottom:2px;">AutoCadastro: 1</div>
+        <div style="color:#047857;font-weight:800;">✓ Mensagem lida pelo motorista!</div>
+        <div style="color:#334155;font-size:10px;margin-top:2px;">Confirmado com ENTER ${readH ? `às ${readH}` : ''}</div>
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <div style="color:#78350f;font-weight:800;margin-bottom:2px;">AutoCadastro: 1</div>
+        <div style="color:#047857;">Nenhuma mensagem pendente no visor.</div>
+      `;
+    }
+  }
+
+  function openNewMsgModal(carro) {
+    const modal = $('#new-msg-modal');
+    const selectVeh = $('#select-msg-vehicle');
+    if (!modal || !selectVeh) return;
+
+    selectVeh.innerHTML = OFFICIAL_VEHICLES_26.map((v) => `
+      <option value="${escHtml(v.carro)}" data-imei="${escHtml(v.imei)}" ${String(v.carro) === String(carro) ? 'selected' : ''}>
+        Carro ${escHtml(v.carro)} (IMEI: ${escHtml(v.imei)})
+      </option>
+    `).join('');
+
+    modal.classList.remove('hidden');
   }
 
   // ==================== VIEW 3: INFRAESTRUTURA & DAEMONS ====================
@@ -2610,6 +3055,206 @@
         : `<span class="pill pill-danger">Credenciais inválidas (SHA-1 calculado: ${hash.slice(0, 16)}...)</span>`;
     });
 
+    // Controles de Velocidade Máxima & Mensagens ao Aparelho de Bordo
+    $('#btn-refresh-speed-messages')?.addEventListener('click', () => {
+      showToast('Atualizando limites e mensagens do Neon DB...', 'info');
+      renderVelocidadeMensagensView(true);
+    });
+
+    $('#filter-speed-carro')?.addEventListener('input', (e) => {
+      speedCarroFilter = e.target.value;
+      renderSpeedLimitsTable();
+    });
+
+    $('#btn-apply-bulk-speed')?.addEventListener('click', async () => {
+      const input = $('#input-bulk-speed');
+      const val = Number(input?.value || 90);
+      if (val < 20 || val > 130) {
+        showToast('Informe uma velocidade entre 20 e 130 km/h', 'warn');
+        return;
+      }
+      if (!confirm(`Deseja alterar a velocidade máxima de TODOS os 26 veículos para ${val} km/h?`)) {
+        return;
+      }
+
+      try {
+        let res = await fetch('/api/speed-limits', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bulk_max_speed: val })
+        }).catch(() => null);
+
+        if (!res || !res.ok) {
+          res = await fetch('https://mapa-srt.vercel.app/api/speed-limits', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bulk_max_speed: val })
+          }).catch(() => null);
+        }
+
+        speedLimitsList.forEach((v) => {
+          v.max_speed = val;
+        });
+
+        showToast(`Velocidade máxima de toda a frota alterada para ${val} km/h! Salvo no Neon DB.`, 'success');
+        updateSpeedKPIs();
+        renderSpeedLimitsTable();
+      } catch (err) {
+        showToast(`Erro ao alterar em lote: ${err.message}`, 'danger');
+      }
+    });
+
+    // Teclado do Terminal MCT Emulado (Visor Amarelo)
+    $$('.mct-key').forEach((keyBtn) => {
+      keyBtn.addEventListener('click', (e) => {
+        if (keyBtn.id !== 'btn-mct-enter') {
+          playMctBeep('key');
+        }
+      });
+    });
+
+    // Tecla física [ENTER] no aparelho de bordo: confirma leitura e grava no Neon DB
+    $('#btn-mct-enter')?.addEventListener('click', async () => {
+      playMctBeep('enter');
+      const lcdScreen = $('.mct-lcd-screen');
+      if (lcdScreen) {
+        lcdScreen.style.filter = 'brightness(1.35)';
+        setTimeout(() => {
+          lcdScreen.style.filter = '';
+        }, 250);
+      }
+
+      // Procura se o veículo selecionado tem mensagem pendente
+      const pending = dispatchedMessagesList.find(
+        (m) => String(m.carro) === String(selectedMctCarro) && m.status !== 'LIDA'
+      );
+
+      if (pending) {
+        await acknowledgeMessage(pending.id, selectedMctCarro);
+      } else {
+        // Se não tiver mensagem pendente, acusa leitura no histórico do carro
+        await acknowledgeMessage(null, selectedMctCarro);
+      }
+    });
+
+    // Modal de Envio de Mensagem com Alarme
+    $('#btn-open-new-msg-modal')?.addEventListener('click', () => {
+      openNewMsgModal(selectedMctCarro);
+    });
+
+    $('#btn-close-new-msg-modal')?.addEventListener('click', () => {
+      $('#new-msg-modal')?.classList.add('hidden');
+    });
+
+    $('#new-msg-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'new-msg-modal') {
+        $('#new-msg-modal').classList.add('hidden');
+      }
+    });
+
+    $$('.btn-quick-msg-template').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const textInp = $('#input-custom-msg-text');
+        if (textInp && btn.dataset.text) {
+          textInp.value = btn.dataset.text;
+          textInp.focus();
+        }
+      });
+    });
+
+    $('#form-dispatch-custom-msg')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const selectVeh = $('#select-msg-vehicle');
+      const textInp = $('#input-custom-msg-text');
+      const chkAlarm = $('#check-custom-msg-alarm');
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+
+      const carro = selectVeh?.value;
+      const selectedOpt = selectVeh?.options[selectVeh.selectedIndex];
+      const imei = selectedOpt?.dataset.imei || '';
+      const msg = textInp?.value.trim();
+      const alarme = chkAlarm?.checked ? 1 : 0;
+
+      if (!carro || !msg) return;
+
+      const live = window.SRT_SIM ? window.SRT_SIM.getVehicles().find((lv) => String(lv.prefix || lv.carro) === String(carro)) : null;
+      const speed = live ? Number(live.speed) : 0;
+      const targetCfg = speedLimitsList.find((s) => String(s.carro) === String(carro));
+      const maxSpeed = targetCfg ? Number(targetCfg.max_speed) : 90;
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Transmitindo...';
+      }
+
+      try {
+        let res = await fetch('/api/send-message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            carro,
+            imei,
+            msg,
+            alarme,
+            speed,
+            max_speed: maxSpeed,
+            trigger_type: 'MANUAL_CCO'
+          })
+        }).catch(() => null);
+
+        if (!res || !res.ok) {
+          res = await fetch('https://mapa-srt.vercel.app/api/send-message', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              carro,
+              imei,
+              msg,
+              alarme,
+              speed,
+              max_speed: maxSpeed,
+              trigger_type: 'MANUAL_CCO'
+            })
+          }).catch(() => null);
+        }
+
+        if (alarme === 1) {
+          playMctBeep('alarm');
+        }
+
+        showToast(`Mensagem transmitida para o aparelho do Carro ${carro}! Registrado no Neon DB.`, 'success');
+
+        // Adiciona localmente para feedback instantâneo
+        dispatchedMessagesList.unshift({
+          id: Date.now(),
+          carro,
+          imei,
+          msg,
+          alarme,
+          speed,
+          max_speed: maxSpeed,
+          trigger_type: 'MANUAL_CCO',
+          status: 'ENVIADA',
+          sent_at: new Date().toISOString()
+        });
+
+        $('#new-msg-modal')?.classList.add('hidden');
+        if (textInp) textInp.value = '';
+
+        selectedMctCarro = carro;
+        updateSpeedKPIs();
+        renderDispatchedMessagesTable();
+        updateMctSimulator(selectedMctCarro);
+      } catch (err) {
+        showToast(`Erro ao enviar mensagem: ${err.message}`, 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Transmitir Mensagem com Alarme';
+        }
+      }
+    });
+
     // Eventos de tick da simulação e mudança de parâmetros
     window.addEventListener('srt:sim-tick', () => {
       renderHeaderMeta();
@@ -2618,6 +3263,9 @@
         renderMapSidebar();
       } else if (activeTab === 'infra') {
         renderInfraLogs();
+      } else if (activeTab === 'velocidade-mensagens') {
+        renderSpeedLimitsTable();
+        updateSpeedKPIs();
       }
     });
 

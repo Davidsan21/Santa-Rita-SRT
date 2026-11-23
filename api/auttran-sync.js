@@ -134,7 +134,7 @@ module.exports = async function handler(req, res) {
         receivedAt: nowTime
       }));
 
-    // Gravação automática assíncrona no Neon Postgres se configurado
+    // Gravação automática assíncrona no Neon Postgres e checagem de excesso de velocidade
     const defaultNeonUrl =
       'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
     const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || defaultNeonUrl;
@@ -143,6 +143,8 @@ module.exports = async function handler(req, res) {
         const { neon } = require('@neondatabase/serverless');
         const sql = neon(dbUrl);
         const today = new Date().toISOString().slice(0, 10);
+
+        // 1. Grava histórico de telemetria
         Promise.all(
           updates
             .filter((u) => u.carro && u.lat && u.lon)
@@ -153,6 +155,69 @@ module.exports = async function handler(req, res) {
               `
             )
         ).catch(() => {});
+
+        // 2. Checagem inteligente de excesso de velocidade & disparo automático no aparelho
+        (async () => {
+          try {
+            const limits = await sql`SELECT carro, imei, max_speed FROM vehicle_speed_limits`;
+            const limitMap = {};
+            limits.forEach((l) => { limitMap[l.carro] = Number(l.max_speed) || 90; });
+
+            for (const u of updates) {
+              const maxAllowed = limitMap[u.carro] || (u.carro === '205' ? 60 : 90);
+              u.maxSpeed = maxAllowed;
+
+              if (u.speed > maxAllowed && u.imei) {
+                u.isOverspeed = true;
+                // Cooldown: verifica se já enviou alerta nos últimos 3 minutos para este carro
+                const recentAlerts = await sql`
+                  SELECT id FROM dispatched_messages
+                  WHERE carro = ${u.carro}
+                    AND trigger_type = 'EXCESSO_VELOCIDADE'
+                    AND sent_at > NOW() - INTERVAL '3 minutes'
+                  LIMIT 1
+                `;
+
+                if (!recentAlerts || recentAlerts.length === 0) {
+                  const alertMsg = `ALERTA: Velocidade ${u.speed} km/h acima do limite (${maxAllowed} km/h)! Reduza e aperte ENTER.`;
+                  // Envia via Auttran com alarme sonoro ativado (alarme: 1)
+                  try {
+                    const formMsg = new URLSearchParams({
+                      op: 'statcarmotomypost',
+                      sid,
+                      city,
+                      userid,
+                      username,
+                      imeis: u.imei,
+                      msg: alertMsg,
+                      alarme: '1'
+                    });
+                    await fetch('https://santaritaturismo.auttran.com/cdfmodules/statcarmoto.php?f=msg', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                        'Cookie': `ICS${city}=${sid}`
+                      },
+                      body: formMsg.toString()
+                    });
+                  } catch (e) {}
+
+                  // Registra no banco de dados Neon
+                  await sql`
+                    INSERT INTO dispatched_messages (
+                      carro, imei, msg, alarme, speed, max_speed, trigger_type, status, sent_by, sent_at
+                    )
+                    VALUES (
+                      ${u.carro}, ${u.imei}, ${alertMsg}, 1, ${u.speed}, ${maxAllowed}, 'EXCESSO_VELOCIDADE', 'ENVIADA', 'Sistema CCO (Automático)', NOW()
+                    )
+                  `;
+                }
+              }
+            }
+          } catch (speedErr) {
+            console.error('Erro na checagem de velocidade:', speedErr.message);
+          }
+        })().catch(() => {});
       } catch (e) {}
     }
 

@@ -1,4 +1,8 @@
+-- ==============================================================================
+-- SCHEMA OFICIAL NEON POSTGRESQL — SANTA RITA TURISMO (SRT OPSMAP)
+-- ==============================================================================
 
+-- 1. Tabela de Histórico de Telemetria
 CREATE TABLE IF NOT EXISTS telemetry_history (
     id BIGSERIAL PRIMARY KEY,
     carro VARCHAR(20) NOT NULL,
@@ -11,7 +15,6 @@ CREATE TABLE IF NOT EXISTS telemetry_history (
     date_iso DATE DEFAULT CURRENT_DATE
 );
 
--- Índices de alta performance para busca instantânea por carro e data
 CREATE INDEX IF NOT EXISTS idx_telemetry_carro_date ON telemetry_history(carro, date_iso);
 CREATE INDEX IF NOT EXISTS idx_telemetry_recorded ON telemetry_history(recorded_at DESC);
 
@@ -34,3 +37,32 @@ CREATE TABLE IF NOT EXISTS system_config (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 4. Cadastro Oficial da Frota & Limites de Velocidade (26 Veículos Cittati / Auttran)
+CREATE TABLE IF NOT EXISTS vehicle_speed_limits (
+    carro VARCHAR(50) PRIMARY KEY,
+    imei VARCHAR(50) NOT NULL,
+    capacidade INT DEFAULT 0,
+    max_speed INT DEFAULT 90,
+    rain_max_speed INT DEFAULT 250,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 5. Histórico de Mensagens Transmitidas aos Aparelhos de Bordo & Confirmação de Leitura [ENTER]
+CREATE TABLE IF NOT EXISTS dispatched_messages (
+    id SERIAL PRIMARY KEY,
+    carro VARCHAR(50) NOT NULL,
+    imei VARCHAR(50) NOT NULL,
+    msg TEXT NOT NULL,
+    alarme INT DEFAULT 1,
+    speed INT DEFAULT 0,
+    max_speed INT DEFAULT 90,
+    trigger_type VARCHAR(50) DEFAULT 'MANUAL', -- 'EXCESSO_VELOCIDADE', 'MANUAL', 'AUTOMATICO'
+    status VARCHAR(20) DEFAULT 'ENVIADA',       -- 'ENVIADA', 'LIDA'
+    sent_by VARCHAR(100) DEFAULT 'David.santos',
+    sent_at TIMESTAMPTZ DEFAULT NOW(),
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_dispatched_carro ON dispatched_messages(carro, sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_dispatched_status ON dispatched_messages(status);
