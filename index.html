@@ -26,6 +26,13 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="css/styles.css?v=22" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
   <script src="js/params-data.js?v=22" defer></script>
   <script src="js/kml-routes-data.js?v=22" defer></script>
   <script src="js/trips-data.js?v=22" defer></script>
@@ -866,6 +873,14 @@
               <button id="btn-relatorio-today" class="btn btn-outline btn-xs" type="button">Hoje</button>
               <button id="btn-relatorio-yesterday" class="btn btn-outline btn-xs" type="button">Ontem</button>
               <button id="btn-relatorio-17" class="btn btn-outline btn-xs" type="button">17/11</button>
+              <button id="btn-open-upload-trips" class="btn btn-primary btn-xs" type="button" style="background:#0284c7;border-color:#0284c7;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Subir PDF, XLS ou XLSX das Viagens do Dia para sincronizar automaticamente com a Auttran">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <span>Subir PDF / XLS</span>
+              </button>
               <button id="btn-relatorio-sync-db" class="btn btn-outline btn-xs" type="button" title="Salvar / Sincronizar Relatório no Neon PostgreSQL">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:3px;">
                   <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -1259,6 +1274,81 @@
             <button type="button" id="btn-cancel-custom-msg" class="btn btn-outline" style="flex:1;">Cancelar</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE IMPORTAÇÃO E SINCRONIZAÇÃO DE VIAGEM DO DIA (PDF / XLS / XLSX / CSV) -->
+  <div id="modal-upload-trips" class="author-modal hidden" style="z-index: 100003;">
+    <div class="author-modal-card" style="max-width: 580px; width: 94%;">
+      <div class="author-modal-header">
+        <div style="width:40px;height:40px;border-radius:10px;background:rgba(2,132,199,0.2);color:#38bdf8;display:flex;align-items:center;justify-content:center;font-size:20px;">
+          📄
+        </div>
+        <div style="flex:1;">
+          <h3 style="margin:0;font-size:16px;color:#fff;">Subir Viagem do Dia &amp; Sincronizar com Auttran</h3>
+          <span class="muted" style="font-size:12px;">Importe arquivo PDF ou planilha XLS/XLSX para cálculo operacional automático</span>
+        </div>
+        <button id="btn-close-modal-upload-trips" class="icon-btn">&times;</button>
+      </div>
+
+      <div class="author-modal-body">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <!-- Área de Drag & Drop e Seleção de Arquivo -->
+          <div id="trips-drop-zone" style="border: 2px dashed rgba(56,189,248,0.4);border-radius:12px;padding:24px 16px;text-align:center;background:rgba(15,23,42,0.6);cursor:pointer;transition:all 0.2s ease;">
+            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="#38bdf8" stroke-width="2" style="margin:0 auto 10px;display:block;">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div style="font-size:14px;font-weight:700;color:#f8fafc;margin-bottom:4px;">
+              Clique para selecionar ou arraste o PDF / XLS aqui
+            </div>
+            <div style="font-size:11.5px;color:#94a3b8;">
+              Formatos aceitos: <strong>PDF (Cittati/Auttran)</strong>, <strong>Excel (.xlsx, .xls)</strong> ou <strong>CSV</strong>
+            </div>
+            <input type="file" id="input-upload-trips-modal" accept=".pdf,.xls,.xlsx,.csv,.txt" style="display:none;" />
+          </div>
+
+          <!-- Informações do Arquivo Selecionado -->
+          <div id="trips-file-info" class="hidden" style="background:rgba(30,41,59,0.7);padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="font-size:22px;">📊</span>
+              <div>
+                <strong id="trips-file-name" style="color:#fff;font-size:13px;display:block;">Viagem_do_dia.pdf</strong>
+                <span id="trips-file-meta" style="font-size:11px;color:#94a3b8;">394 KB · 108 viagens detectadas</span>
+              </div>
+            </div>
+            <span id="trips-parse-badge" class="pill pill-ok" style="font-size:11px;">✓ Arquivo Válido</span>
+          </div>
+
+          <!-- Data Operacional de Aplicação -->
+          <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--surface-2);padding:8px 12px;border-radius:8px;border:1px solid var(--border);">
+            <label for="trips-target-date" style="font-size:12px;font-weight:600;color:#cbd5e1;">Data da Viagem:</label>
+            <input type="date" id="trips-target-date" style="background:transparent;border:1px solid var(--border);border-radius:6px;color:#fff;padding:4px 8px;font-size:12px;" />
+          </div>
+
+          <!-- Checkbox de Sincronização com Auttran -->
+          <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#4ade80;font-size:12px;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="check-auto-sync-auttran" checked style="width:16px;height:16px;accent-color:#10b981;cursor:pointer;" />
+            <span>⚡ Sincronizar automaticamente com dados operacionais da Auttran (Saída Garagem, Chegada Orbital GPS, Partida Real, Ponto Final e Tolerância)</span>
+          </label>
+
+          <!-- Prévia Rápida das Primeiras Viagens -->
+          <div id="trips-preview-box" class="hidden" style="max-height:160px;overflow-y:auto;background:rgba(15,23,42,0.8);border-radius:8px;padding:8px;border:1px solid rgba(255,255,255,0.06);">
+            <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:6px;">Prévia das viagens detectadas:</div>
+            <div id="trips-preview-list" style="display:flex;flex-direction:column;gap:4px;font-size:11px;"></div>
+          </div>
+
+          <!-- Botões de Ação -->
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button type="button" id="btn-confirm-import-trips" class="btn btn-primary" style="flex:2;padding:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;" disabled>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Importar e Sincronizar com Auttran</span>
+            </button>
+            <button type="button" id="btn-cancel-modal-upload-trips" class="btn btn-outline" style="flex:1;">Cancelar</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

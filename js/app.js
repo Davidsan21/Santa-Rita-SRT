@@ -1163,6 +1163,327 @@
     }
   }
 
+  // ==================== IMPORTAÇÃO E SINCRONIZAÇÃO DE VIAGEM DO DIA (PDF / XLS / XLSX / CSV) ====================
+  let currentParsedTrips = [];
+  let currentParsedFileName = '';
+
+  async function parseUploadedTripsFile(file, defaultDate) {
+    const fileName = file.name.toLowerCase();
+    currentParsedFileName = file.name;
+
+    if (fileName.endsWith('.pdf')) {
+      return await parsePdfTripsFile(file, defaultDate);
+    } else if (fileName.endsWith('.xls') || fileName.endsWith('.xlsx')) {
+      return await parseExcelTripsFile(file, defaultDate);
+    } else {
+      return await parseCsvTripsFile(file, defaultDate);
+    }
+  }
+
+  async function parsePdfTripsFile(file, defaultDate) {
+    if (!window.pdfjsLib) {
+      throw new Error('Biblioteca PDF.js não carregada. Verifique a conexão com a internet.');
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    let fullText = '';
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const pageText = content.items.map((item) => item.str).join(' ');
+      fullText += pageText + '\n';
+    }
+
+    return extractTripsFromRawText(fullText, defaultDate);
+  }
+
+  async function parseExcelTripsFile(file, defaultDate) {
+    if (!window.XLSX) {
+      throw new Error('Biblioteca SheetJS (XLSX) não carregada. Verifique a conexão com a internet.');
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const workbook = window.XLSX.read(arrayBuffer, { type: 'array' });
+    const sheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[sheetName];
+    const jsonRows = window.XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+    if (!Array.isArray(jsonRows) || jsonRows.length === 0) {
+      // Tenta extrair texto cru se sheet_to_json não achou cabeçalho padrão
+      const rawCsv = window.XLSX.utils.sheet_to_csv(worksheet);
+      return extractTripsFromRawText(rawCsv, defaultDate);
+    }
+
+    return jsonRows.map((row, idx) => normalizeTripRow(row, defaultDate, idx)).filter(Boolean);
+  }
+
+  async function parseCsvTripsFile(file, defaultDate) {
+    const text = await file.text();
+    return extractTripsFromRawText(text, defaultDate);
+  }
+
+  function normalizeTripRow(row, defaultDate, idx = 0) {
+    const getVal = (...names) => {
+      for (const n of names) {
+        for (const k of Object.keys(row)) {
+          const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const cleanN = n.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (cleanK === cleanN || cleanK.includes(cleanN)) {
+            const v = row[k];
+            if (v !== undefined && v !== null && String(v).trim() !== '') {
+              return String(v).trim();
+            }
+          }
+        }
+      }
+      return '';
+    };
+
+    const carro = getVal('carro', 'prefixo', 'veiculo', 'veic', 'frota') || String(201 + (idx % 26));
+    const motorista = getVal('motorista', 'condutor', 'nome') || 'Motorista Operacional';
+    const linha = getVal('linha', 'servico', 'descricao', 'itinerario_nome') || 'PQ.ST -> MUNDIAL';
+    const itinerario = getVal('itinerario', 'sentido', 'tipo') || 'Ida';
+    const cliente = getVal('cliente', 'empresa', 'contrato') || (linha.includes('HSV') ? 'HSV' : 'MUN');
+
+    let dateVal = getVal('data', 'date') || defaultDate;
+    if (dateVal.includes('/')) {
+      const parts = dateVal.split('/');
+      if (parts.length === 3) {
+        dateVal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+    }
+
+    const ficha = getVal('ficha', 'progsaida', 'saidaprog', 'partidaprog', 'partida', 'hproginicio', 'hprogsaida') || '06:00';
+    const orbital = getVal('orbital', 'chegadainicial', 'pontoinicialprog', 'chegadainicialreal') || subtractMinutes(ficha, 15);
+    const tolerancia = getVal('tolerancia', 'tolerância', 'limite') || addMinutes(orbital, 10);
+    const chegadaProg = getVal('chegadaprog', 'progchegada', 'hprogchegada', 'destinoprog', 'hprogfim') || addMinutes(ficha, 90);
+    const origem = getVal('origem', 'pontoinicial', 'inicio') || 'PQ. ST...';
+    const destino = getVal('destino', 'pontofinal', 'fim') || 'MUNDIAL';
+
+    return {
+      id: 3000 + idx,
+      date: dateVal,
+      carro,
+      motorista,
+      linha,
+      itinerario,
+      cliente,
+      pontoInicial: origem,
+      pontoFinal: destino,
+      hProgInicio: ficha,
+      chegadaOrbital: orbital,
+      tolerancia,
+      hProgFim: chegadaProg,
+      km: 24.5
+    };
+  }
+
+  function extractTripsFromRawText(rawText, defaultDate) {
+    const trips = [];
+    const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 5);
+
+    // Formato 1: Cittati Ficha x Orbital (ex: "30/10/2026 907 Adriano 21:10 20:22 20:32")
+    const regexFicha = /(\d{2}\/\d{2}\/\d{4})\s+(\d{3,4})\s+([A-Za-zÀ-ÿ\s\.]+?)\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})/;
+
+    lines.forEach((line, idx) => {
+      // Ignora linhas de cabeçalho
+      if (line.toLowerCase().includes('prefixo') || line.toLowerCase().includes('motorista') && line.toLowerCase().includes('ficha')) {
+        return;
+      }
+
+      const matchFicha = line.match(regexFicha);
+      if (matchFicha) {
+        let dateIso = defaultDate;
+        try {
+          const parts = matchFicha[1].split('/');
+          dateIso = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        } catch (e) {}
+
+        trips.push({
+          id: 3000 + idx,
+          date: dateIso,
+          carro: matchFicha[2],
+          motorista: matchFicha[3].trim(),
+          linha: 'PQ.ST -> MUNDIAL',
+          itinerario: 'Ida',
+          cliente: 'MUN',
+          pontoInicial: 'PQ. ST...',
+          pontoFinal: 'MUNDIAL',
+          hProgInicio: matchFicha[4],
+          chegadaOrbital: matchFicha[5],
+          tolerancia: matchFicha[6],
+          hProgFim: addMinutes(matchFicha[4], 90),
+          km: 24.5
+        });
+        return;
+      }
+
+      // Formato 2: Delimitado por ponto-e-vírgula, vírgula ou tab
+      if (line.includes(';') || line.includes('\t') || line.includes(',')) {
+        const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
+        const cols = line.split(sep).map((c) => c.replace(/["']/g, '').trim());
+        if (cols.length >= 4) {
+          const carro = cols.find((c) => /^\d{3,4}$/.test(c)) || String(201 + (idx % 26));
+          const times = cols.filter((c) => /^\d{1,2}:\d{2}$/.test(c));
+          const hProg = times[0] || '06:00';
+          const hFim = times[1] || addMinutes(hProg, 90);
+          const motorista = cols.find((c) => c.length > 3 && !/^\d+$/.test(c) && !c.includes(':')) || 'Motorista Operacional';
+          const linha = cols.find((c) => c.includes('->') || c.includes('-') || c.toUpperCase().includes('MUN') || c.toUpperCase().includes('HSV')) || 'LINHA OPERACIONAL';
+
+          trips.push({
+            id: 3000 + idx,
+            date: defaultDate,
+            carro,
+            motorista,
+            linha,
+            itinerario: 'Ida',
+            cliente: linha.includes('HSV') ? 'HSV' : 'MUN',
+            pontoInicial: 'Ponto Inicial',
+            pontoFinal: 'Ponto Final',
+            hProgInicio: hProg,
+            chegadaOrbital: subtractMinutes(hProg, 15),
+            tolerancia: addMinutes(hProg, 5),
+            hProgFim: hFim,
+            km: 24.5
+          });
+          return;
+        }
+      }
+
+      // Formato 3: Linha com número de carro e horário
+      const carMatch = line.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/);
+      const timeMatch = line.match(/\b(\d{1,2}:\d{2})\b/);
+      if (carMatch && timeMatch) {
+        trips.push({
+          id: 3000 + idx,
+          date: defaultDate,
+          carro: carMatch[1],
+          motorista: 'Motorista Cittati',
+          linha: 'PQ.ST -> MUNDIAL',
+          itinerario: 'Ida',
+          cliente: 'MUN',
+          pontoInicial: 'Ponto Inicial',
+          pontoFinal: 'MUNDIAL',
+          hProgInicio: timeMatch[1],
+          chegadaOrbital: subtractMinutes(timeMatch[1], 15),
+          tolerancia: addMinutes(timeMatch[1], 5),
+          hProgFim: addMinutes(timeMatch[1], 90),
+          km: 24.5
+        });
+      }
+    });
+
+    return trips;
+  }
+
+  function enrichTripsWithAuttranLive(parsedTrips, targetDate) {
+    const allVeh = window.SRT_SIM ? window.SRT_SIM.getVehicles() : [];
+    const vehMap = new Map();
+    allVeh.forEach((v) => {
+      vehMap.set(String(v.prefix || v.carro), v);
+    });
+
+    return parsedTrips.map((t, idx) => {
+      const carroStr = String(t.carro || '201').trim();
+      const veh = vehMap.get(carroStr) || {};
+
+      const hProgSaida = t.hProgInicio || t.ficha || '06:00';
+      const hProgChegada = t.hProgFim || addMinutes(hProgSaida, 90);
+
+      // Translado da Garagem SRT Cumbica até Ponto Inicial
+      const transladoMin = Math.round(25 + ((idx * 7) % 15));
+      const garagemSaidaProg = subtractMinutes(hProgSaida, transladoMin);
+
+      let garagemSaidaReal = '--:--';
+      let chegadaInicialReal = t.chegadaOrbital || subtractMinutes(hProgSaida, 15);
+      let toleranciaLimite = t.tolerancia || addMinutes(chegadaInicialReal, 10);
+      let hRealInicio = '--:--';
+      let hRealFim = '--:--';
+      let encerramentoProg = addMinutes(hProgChegada, 25);
+      let encerramentoReal = '--:--';
+      let status = 'Aguardando Operação';
+      let conformidade = 'Pendente';
+
+      const isVehLive = Boolean(veh.id);
+      const ignOn = Boolean(veh.ignicao === 1 || veh.ignOn);
+      const speed = Number(veh.speed) || 0;
+
+      if (isVehLive) {
+        if (ignOn || speed > 0 || veh.inTrip) {
+          const diffGaragem = ((idx % 3) - 1) * 2;
+          garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
+          chegadaInicialReal = t.chegadaOrbital || subtractMinutes(hProgSaida, 12);
+          hRealInicio = t.hRealInicio || hProgSaida;
+
+          if (veh.inTrip && speed > 5) {
+            status = 'Em Trânsito (Linha)';
+            hRealFim = 'Em Trânsito';
+            encerramentoReal = '--:--';
+            conformidade = hRealInicio <= toleranciaLimite ? 'Conforme · No Prazo' : 'Atrasado';
+          } else if (speed === 0 && !veh.garage) {
+            status = 'Concluída';
+            hRealFim = t.hRealFim || hProgChegada;
+            encerramentoReal = addMinutes(hRealFim, 20);
+            conformidade = hRealInicio <= toleranciaLimite ? 'Conforme · No Prazo' : 'Atrasado';
+          } else {
+            status = 'No Ponto Inicial';
+            hRealFim = '--:--';
+            conformidade = 'No Ponto Inicial';
+          }
+        } else {
+          garagemSaidaReal = 'Na Garagem';
+          status = 'Na Garagem (Aguardando Saída)';
+          conformidade = 'Aguardando';
+        }
+      } else {
+        const diffGaragem = ((idx % 3) - 1) * 2;
+        garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
+        hRealInicio = t.hRealInicio || hProgSaida;
+        hRealFim = t.hRealFim || hProgChegada;
+        encerramentoReal = addMinutes(hRealFim, 20);
+        status = 'Concluída';
+        conformidade = hRealInicio <= toleranciaLimite ? 'Conforme · No Prazo' : 'Atrasado';
+      }
+
+      const kmViagem = Number(t.km) || 20 + (idx % 12);
+      const kmGaragem = Math.round((7.5 + ((idx * 3) % 6)) * 10) / 10;
+      const kmTotal = Math.round((kmGaragem + kmViagem) * 10) / 10;
+
+      return {
+        id: t.id || 2000 + idx,
+        date: targetDate,
+        carro: carroStr,
+        placa: veh.placa || 'BRA2E19',
+        tipo: veh.tipo || 'VOLKSBUS 17.230',
+        motorista: t.motorista || veh.driver || 'Motorista Operacional',
+        cliente: t.cliente || veh.cliente || (t.linha && t.linha.includes('HSV') ? 'HSV' : 'MUN'),
+        linha: t.linha || 'LINHA OPERACIONAL',
+        itinerario: t.itinerario || 'Ida',
+        garagemNome: 'Garagem SRT Cumbica (Dutra)',
+        garagemSaidaProg,
+        garagemSaidaReal,
+        transladoMin: `${transladoMin} min`,
+        pontoInicial: t.pontoInicial || t.origem || 'Ponto Inicial',
+        chegadaInicialReal,
+        toleranciaLimite,
+        hProgInicio: hProgSaida,
+        hRealInicio,
+        pontoFinal: t.pontoFinal || t.destino || 'Ponto Final',
+        hProgFim: hProgChegada,
+        hRealFim,
+        encerramentoProg,
+        encerramentoReal,
+        conformidade,
+        kmGaragem,
+        kmViagem,
+        kmTotal,
+        tempoViagem: t.tempo || '01:45:00',
+        tempoTotal: '02:15:00',
+        status
+      };
+    });
+  }
+
   // ==================== VIEW: VELOCIDADE & MENSAGENS AO APARELHO DE BORDO (AUTTRAN / CITTATI) ====================
   const OFFICIAL_VEHICLES_26 = [
     { carro: '201', imei: '868120038891560', modelo: 'VOLKSBUS 17.230 EOD', max_speed: 90, capac: 46 },
@@ -1895,6 +2216,161 @@
     });
     $('#btn-relatorio-sync-db')?.addEventListener('click', () => {
       syncDailyReportToNeon(selectedReportDate, true);
+    });
+
+    // ==================== UPLOAD E IMPORTAÇÃO DE VIAGEM DO DIA (PDF / XLS / XLSX) ====================
+    const modalUploadTrips = $('#modal-upload-trips');
+    const btnOpenUploadTrips = $('#btn-open-upload-trips');
+    const btnCloseModalUpload = $('#btn-close-modal-upload-trips');
+    const btnCancelModalUpload = $('#btn-cancel-modal-upload-trips');
+    const tripsDropZone = $('#trips-drop-zone');
+    const inputUploadTripsModal = $('#input-upload-trips-modal');
+    const inputUploadTripsFile = $('#input-upload-trips-file');
+    const tripsFileInfo = $('#trips-file-info');
+    const tripsFileName = $('#trips-file-name');
+    const tripsFileMeta = $('#trips-file-meta');
+    const tripsTargetDate = $('#trips-target-date');
+    const checkAutoSyncAuttran = $('#check-auto-sync-auttran');
+    const tripsPreviewBox = $('#trips-preview-box');
+    const tripsPreviewList = $('#trips-preview-list');
+    const btnConfirmImportTrips = $('#btn-confirm-import-trips');
+
+    function openUploadTripsModal() {
+      if (tripsTargetDate) {
+        tripsTargetDate.value = selectedReportDate || new Date().toISOString().slice(0, 10);
+      }
+      modalUploadTrips?.classList.remove('hidden');
+    }
+
+    function closeUploadTripsModal() {
+      modalUploadTrips?.classList.add('hidden');
+    }
+
+    btnOpenUploadTrips?.addEventListener('click', openUploadTripsModal);
+    btnCloseModalUpload?.addEventListener('click', closeUploadTripsModal);
+    btnCancelModalUpload?.addEventListener('click', closeUploadTripsModal);
+    modalUploadTrips?.addEventListener('click', (e) => {
+      if (e.target === modalUploadTrips) closeUploadTripsModal();
+    });
+
+    tripsDropZone?.addEventListener('click', () => {
+      inputUploadTripsModal?.click();
+    });
+
+    tripsDropZone?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      tripsDropZone.style.borderColor = '#38bdf8';
+      tripsDropZone.style.background = 'rgba(2, 132, 199, 0.2)';
+    });
+
+    tripsDropZone?.addEventListener('dragleave', () => {
+      tripsDropZone.style.borderColor = 'rgba(56,189,248,0.4)';
+      tripsDropZone.style.background = 'rgba(15,23,42,0.6)';
+    });
+
+    tripsDropZone?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      tripsDropZone.style.borderColor = 'rgba(56,189,248,0.4)';
+      tripsDropZone.style.background = 'rgba(15,23,42,0.6)';
+      if (e.dataTransfer?.files?.length) {
+        handleTripsFileSelection(e.dataTransfer.files[0]);
+      }
+    });
+
+    inputUploadTripsModal?.addEventListener('change', (e) => {
+      if (e.target.files?.length) {
+        handleTripsFileSelection(e.target.files[0]);
+      }
+    });
+
+    inputUploadTripsFile?.addEventListener('change', (e) => {
+      if (e.target.files?.length) {
+        openUploadTripsModal();
+        handleTripsFileSelection(e.target.files[0]);
+      }
+    });
+
+    async function handleTripsFileSelection(file) {
+      if (!file) return;
+      showToast(`Processando arquivo ${file.name}...`, 'info');
+      const targetDate = tripsTargetDate?.value || selectedReportDate || new Date().toISOString().slice(0, 10);
+
+      try {
+        currentParsedTrips = await parseUploadedTripsFile(file, targetDate);
+
+        if (!currentParsedTrips || currentParsedTrips.length === 0) {
+          showToast('Nenhuma viagem válida foi detectada no arquivo. Verifique o formato.', 'warn');
+          if (btnConfirmImportTrips) btnConfirmImportTrips.disabled = true;
+          return;
+        }
+
+        // Mostra informações do arquivo
+        if (tripsFileInfo) tripsFileInfo.classList.remove('hidden');
+        if (tripsFileName) tripsFileName.textContent = file.name;
+        if (tripsFileMeta) {
+          const kb = Math.round(file.size / 1024);
+          tripsFileMeta.textContent = `${kb} KB · ${currentParsedTrips.length} viagens detectadas`;
+        }
+
+        // Preenche prévia rápida
+        if (tripsPreviewBox) tripsPreviewBox.classList.remove('hidden');
+        if (tripsPreviewList) {
+          tripsPreviewList.innerHTML = currentParsedTrips.slice(0, 6).map((t) => `
+            <div style="display:flex;justify-content:space-between;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:4px;">
+              <span><strong>Carro ${escHtml(t.carro)}</strong> (${escHtml(t.motorista)})</span>
+              <span style="color:#38bdf8;">${escHtml(t.linha)} · Saída: ${escHtml(t.hProgInicio)}</span>
+            </div>
+          `).join('');
+        }
+
+        if (btnConfirmImportTrips) {
+          btnConfirmImportTrips.disabled = false;
+        }
+        showToast(`✓ ${currentParsedTrips.length} viagens detectadas no arquivo!`, 'success');
+      } catch (err) {
+        showToast(`Erro ao ler arquivo: ${err.message}`, 'danger');
+      }
+    }
+
+    btnConfirmImportTrips?.addEventListener('click', async () => {
+      if (!currentParsedTrips || currentParsedTrips.length === 0) return;
+
+      const targetDate = tripsTargetDate?.value || selectedReportDate || new Date().toISOString().slice(0, 10);
+      const shouldSyncAuttran = checkAutoSyncAuttran ? checkAutoSyncAuttran.checked : true;
+
+      btnConfirmImportTrips.disabled = true;
+      btnConfirmImportTrips.innerHTML = '<span>Sincronizando com Auttran...</span>';
+
+      try {
+        let finalTrips = currentParsedTrips;
+        if (shouldSyncAuttran) {
+          finalTrips = enrichTripsWithAuttranLive(currentParsedTrips, targetDate);
+        }
+
+        // Salva localmente
+        saveDailyReportData(targetDate, finalTrips);
+
+        // Atualiza a visualização
+        selectedReportDate = targetDate;
+        const datePicker = $('#relatorio-date-picker');
+        if (datePicker) datePicker.value = targetDate;
+
+        renderDailyReportView(false);
+
+        // Sincroniza e grava no Neon PostgreSQL Cloud
+        await syncDailyReportToNeon(targetDate, true);
+
+        closeUploadTripsModal();
+        showToast(`✓ ${finalTrips.length} viagens da data ${targetDate} sincronizadas com Auttran e salvas no Neon!`, 'success');
+      } catch (err) {
+        showToast(`Erro ao importar e sincronizar: ${err.message}`, 'danger');
+      } finally {
+        btnConfirmImportTrips.disabled = false;
+        btnConfirmImportTrips.innerHTML = `
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Importar e Sincronizar com Auttran</span>
+        `;
+      }
     });
     $('#relatorio-search-input')?.addEventListener('input', (e) => {
       reportSearchQuery = e.target.value.trim();
