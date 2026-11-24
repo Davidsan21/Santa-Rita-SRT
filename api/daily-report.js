@@ -46,11 +46,12 @@ async function ensureTable(sql) {
       status VARCHAR(64),
       raw_json JSONB,
       created_at TIMESTAMPTZ DEFAULT NOW(),
-      updated_at TIMESTAMPTZ DEFAULT NOW(),
-      UNIQUE(report_date, carro, linha)
+      updated_at TIMESTAMPTZ DEFAULT NOW()
     );
   `;
 
+  await sql`ALTER TABLE daily_reports DROP CONSTRAINT IF EXISTS daily_reports_report_date_carro_linha_key;`.catch(() => {});
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_reports_unique_trip ON daily_reports(report_date, carro, linha, h_prog_inicio);`.catch(() => {});
   await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_date ON daily_reports(report_date);`.catch(() => {});
   await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_carro ON daily_reports(carro);`.catch(() => {});
 
@@ -210,7 +211,7 @@ module.exports = async function handler(req, res) {
             ${status}, ${chegadaInicialReal}, ${toleranciaLimite}, ${encerramentoProg}, ${encerramentoReal}, ${conformidade},
             ${rawJson}::JSONB, NOW()
           )
-          ON CONFLICT (report_date, carro, linha)
+          ON CONFLICT (report_date, carro, linha, h_prog_inicio)
           DO UPDATE SET
             placa = EXCLUDED.placa,
             tipo = EXCLUDED.tipo,

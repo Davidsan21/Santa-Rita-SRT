@@ -1312,12 +1312,94 @@
 
   function extractTripsFromRawText(rawText, defaultDate) {
     const trips = [];
+
+    // Tenta detectar a data no rodapé ou cabeçalho do relatório (ex: Auttran - 24/11/2026)
+    const dateMatch = rawText.match(/Auttran\s*-\s*(\d{2}\/\d{2}\/\d{4})/i) || rawText.match(/\b(\d{2}\/\d{2}\/\d{4})\b/);
+    if (dateMatch) {
+      const parts = dateMatch[1].split('/');
+      if (parts.length === 3) {
+        defaultDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+    }
+
     const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 5);
 
-    // Formato 1: Cittati Ficha x Orbital (ex: "30/10/2026 907 Adriano 21:10 20:22 20:32")
-    const regexFicha = /(\d{2}\/\d{2}\/\d{4})\s+(\d{3,4})\s+([A-Za-zÀ-ÿ\s\.]+?)\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})/;
-
+    // Formato 1: Cittati Oficial Viagens do Dia (ID de 4 dígitos + Status + Carro + Horários)
     lines.forEach((line, idx) => {
+      const matchCittati = line.match(/^(\d{4})\s+(Terminada|Iniciada|Fechando|Não Proc|Cancelada)\b(.*)$/);
+      if (matchCittati) {
+        const tid = matchCittati[1];
+        const status = matchCittati[2];
+        const rest = matchCittati[3];
+
+        const carroMatch = rest.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/);
+        const carro = carroMatch ? carroMatch[1] : String(201 + (idx % 26));
+
+        const cliMatch = rest.match(/\b(MIN|MUN|HSV|OI|TERM)\b/);
+        const cliente = cliMatch ? cliMatch[1] : 'MUN';
+
+        let motorista = 'Motorista Cittati';
+        const motMatch = rest.match(/Santa Rita\s+([A-Za-zÀ-ÿ\s\.]+?)(?:\s{2,}|[A-Z]{3,}|ROTA|JD|PQ|TRANSF|SAÍDA|SAIDA|Kemel|Gopouv|Piment|Primav|São|GLP|Praça|VILA)/);
+        if (motMatch && motMatch[1].trim().length > 2) {
+          motorista = motMatch[1].trim();
+        }
+
+        const linhaMatch = rest.match(/\b(ROTA [A-F]|ROTA [A-F]\d*|JD\.CUM|JD\. NA|JD PRE|GOPOUV|Gopouv|TABOÃO|PIMENT|Piment|Kemel|CARMEL|PIRATI|São Mi|São Do|TRANSF|GLP- T|GLP|SAÍDA [A-Z]+|SAIDA [A-Z]+|PQ SAN|CID\. S|Brasil|Praça|VILA A|VL\. GA|PRIMAV|Primav)\b/);
+        const linhaName = linhaMatch ? linhaMatch[1] : 'Linha Operacional';
+
+        const itinMatch = rest.match(/\b(Ida|Volta)\b/);
+        const itinerario = itinMatch ? itinMatch[1] : 'Ida';
+
+        const times = rest.match(/\b(\d{2}:\d{2})\b/g) || [];
+        let chegadaOrbital = '--:--';
+        let hProgInicio = '--:--';
+        let hRealInicio = '--:--';
+        let hProgFim = '--:--';
+        let hRealFim = '--:--';
+        let encerramentoReal = '--:--';
+
+        if (times.length >= 6) {
+          chegadaOrbital = times[0];
+          hProgInicio = times[1];
+          hRealInicio = times[2];
+          hProgFim = times[3];
+          hRealFim = times[4];
+          encerramentoReal = times[5];
+        } else if (times.length >= 4) {
+          chegadaOrbital = times[0];
+          hProgInicio = times[1];
+          hRealInicio = times[2];
+          hProgFim = times[3];
+          hRealFim = times[3];
+        } else if (times.length >= 2) {
+          hProgInicio = times[0];
+          hProgFim = times[1];
+        } else if (times.length === 1) {
+          hProgInicio = times[0];
+        }
+
+        trips.push({
+          id: Number(tid),
+          date: defaultDate,
+          carro,
+          motorista,
+          linha: `${linhaName} (${itinerario})`,
+          itinerario,
+          cliente,
+          status,
+          pontoInicial: linhaName,
+          pontoFinal: `${cliente} Destino`,
+          hProgInicio: hProgInicio !== '--:--' ? hProgInicio : '06:00',
+          hRealInicio,
+          chegadaOrbital,
+          tolerancia: addMinutes(chegadaOrbital !== '--:--' ? chegadaOrbital : hProgInicio, 10),
+          hProgFim: hProgFim !== '--:--' ? hProgFim : addMinutes(hProgInicio, 90),
+          hRealFim,
+          encerramentoReal,
+          km: 24.5
+        });
+        return;
+      }
       // Ignora linhas de cabeçalho
       if (line.toLowerCase().includes('prefixo') || line.toLowerCase().includes('motorista') && line.toLowerCase().includes('ficha')) {
         return;
