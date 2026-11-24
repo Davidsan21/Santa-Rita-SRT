@@ -319,8 +319,13 @@
           : 'Trânsito Lento / Parado';
     const svUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${v.lat},${v.lng}&heading=${v.bearing}`;
 
-    const allTrips = window.SRT_TRIPS_DATA || [];
-    const vehTrips = allTrips.filter(t => String(t.carro) === String(v.prefix || v.carro));
+    const activeDate = selectedReportDate || new Date().toISOString().slice(0, 10);
+    const dailyItems = getDailyReportData(activeDate) || [];
+    const vehDailyTrips = dailyItems.filter((t) => String(t.carro) === String(v.prefix || v.carro));
+
+    // Se houver viagens do dia carregadas (incluindo as subidas pelo PDF/XLS ou salvas no Neon), exibe elas!
+    // Se não houver, usa como fallback as viagens oficiais do SRT_TRIPS_DATA
+    const vehTrips = vehDailyTrips.length > 0 ? vehDailyTrips : (window.SRT_TRIPS_DATA || []).filter((t) => String(t.carro) === String(v.prefix || v.carro));
     const vehOrbital = (window.SRT_GET_FICHA_ORBITAL ? window.SRT_GET_FICHA_ORBITAL(v.prefix || v.carro) : []) || [];
 
     drawer.innerHTML = `
@@ -365,28 +370,45 @@
         <div style="font-size:11px; font-weight:800; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
           <div style="display:flex; align-items:center; gap:6px;">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            VIAGENS DO DIA (AUTTRAN 16/11/2026):
+            VIAGENS DO DIA (${escHtml(activeDate)}):
           </div>
-          <span style="font-size:10px; color:#cbd5e1;">${vehTrips.length} programada(s)</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="btn btn-outline btn-xs btn-open-modal-upload-drawer" style="font-size:10px;padding:2px 6px;color:#38bdf8;border-color:rgba(56,189,248,0.4);cursor:pointer;">+ Subir PDF/XLS</button>
+            <span style="font-size:10px; color:#cbd5e1;">${vehTrips.length} programada(s)</span>
+          </div>
         </div>
         ${vehTrips.length ? `
           <div style="display:flex; flex-direction:column; gap:8px;">
             ${vehTrips.map(t => {
-              const statusCls = t.status === 'Terminada' ? 'background:rgba(34,197,94,0.18);color:#4ade80;border:1px solid rgba(34,197,94,0.3);' : t.status === 'Iniciada' ? 'background:rgba(234,179,8,0.22);color:#facc15;border:1px solid rgba(234,179,8,0.4);' : 'background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.25);';
-              const sStart = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : t.hProgSaida;
-              const sEnd = t.hRealChegada && t.hRealChegada !== '--:--' ? t.hRealChegada : t.hProgChegada;
+              const statusLabel = t.status || 'Programada';
+              const isTerm = statusLabel.includes('Concluída') || statusLabel === 'Terminada' || statusLabel === 'Finalizada';
+              const isInit = statusLabel.includes('Trânsito') || statusLabel === 'Iniciada' || statusLabel.includes('Inicial');
+              const statusCls = isTerm
+                ? 'background:rgba(34,197,94,0.18);color:#4ade80;border:1px solid rgba(34,197,94,0.3);'
+                : isInit
+                ? 'background:rgba(234,179,8,0.22);color:#facc15;border:1px solid rgba(234,179,8,0.4);'
+                : 'background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.25);';
+
+              const pStart = t.hProgInicio || t.hProgSaida || '--:--';
+              const rStart = t.hRealInicio || t.hRealSaida || '--:--';
+              const pEnd = t.hProgFim || t.hProgChegada || '--:--';
+              const rEnd = t.hRealFim || t.hRealChegada || '--:--';
+              const sStart = rStart !== '--:--' ? rStart : pStart;
+              const sEnd = rEnd !== '--:--' ? rEnd : pEnd;
+              const kmVal = t.kmTotal || t.kmViagem || t.km || 25;
+
               return `
                 <div style="padding:8px 10px; border-radius:8px; background:rgba(30,41,59,0.7); border:1px solid rgba(255,255,255,0.08); font-size:11.5px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <strong style="color:#f8fafc;">${escHtml(t.linha)} · ${escHtml(t.itinerario)}</strong>
-                    <span style="padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; ${statusCls}">${escHtml(t.status)}</span>
+                    <strong style="color:#f8fafc;">${escHtml(t.linha || 'Operação')} · ${escHtml(t.itinerario || 'Ida')}</strong>
+                    <span style="padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; ${statusCls}">${escHtml(statusLabel)}</span>
                   </div>
                   <div style="color:#94a3b8; font-size:11px; margin-bottom:4px;">
-                    <span>Condutor: <strong style="color:#e2e8f0;">${escHtml(t.motorista)}</strong> · Cliente: <strong>${escHtml(t.cliente)}</strong> (${t.km} km)</span>
+                    <span>Condutor: <strong style="color:#e2e8f0;">${escHtml(t.motorista || 'Motorista')}</strong> · Cliente: <strong>${escHtml(t.cliente || 'SRT')}</strong> (${kmVal} km)</span>
                   </div>
                   <div style="display:flex; justify-content:space-between; font-size:11px; color:#cbd5e1; background:rgba(0,0,0,0.25); padding:4px 6px; border-radius:4px; margin-bottom:6px;">
-                    <div>Partida: Prog <strong>${t.hProgSaida}</strong> | Real <strong style="color:${t.resSaida === 'Ok' ? '#4ade80' : '#facc15'}">${t.hRealSaida}</strong></div>
-                    <div>Chegada: Prog <strong>${t.hProgChegada}</strong> | Real <strong style="color:${t.resChegada === 'Ok' ? '#4ade80' : '#facc15'}">${t.hRealChegada}</strong></div>
+                    <div>Partida: Prog <strong>${pStart}</strong> | Real <strong style="color:${rStart !== '--:--' ? '#4ade80' : '#facc15'}">${rStart}</strong></div>
+                    <div>Chegada: Prog <strong>${pEnd}</strong> | Real <strong style="color:${rEnd !== '--:--' ? '#4ade80' : '#facc15'}">${rEnd}</strong></div>
                   </div>
                   <button type="button" class="btn btn-outline btn-xs btn-open-trip-replay" data-start="${sStart}" data-end="${sEnd}" style="width:100%; font-size:11px; padding:5px 8px; font-weight:700; color:#38bdf8; border-color:rgba(56,189,248,0.4); cursor:pointer;">
                     ▶ Abrir Replay Desta Viagem (${sStart} → ${sEnd})
@@ -396,7 +418,10 @@
             }).join('')}
           </div>
         ` : `
-          <div style="color:#94a3b8; font-size:11.5px; font-style:italic;">Nenhuma viagem escalada para este veículo na data de hoje.</div>
+          <div style="color:#94a3b8; font-size:11.5px; font-style:italic; display:flex; justify-content:space-between; align-items:center;">
+            <span>Nenhuma viagem escalada para este veículo em ${escHtml(activeDate)}.</span>
+            <button type="button" class="btn btn-outline btn-xs btn-open-modal-upload-drawer" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">Subir Escala</button>
+          </div>
         `}
       </div>
 
@@ -453,6 +478,13 @@
         const start = btn.dataset.start;
         const end = btn.dataset.end;
         openReplayForVehicle(v, start, end);
+      });
+    });
+
+    $$('.btn-open-modal-upload-drawer', drawer).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const modal = $('#modal-upload-trips');
+        if (modal) modal.classList.remove('hidden');
       });
     });
 
