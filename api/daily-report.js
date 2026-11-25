@@ -56,6 +56,8 @@ async function ensureTable(sql) {
   await sql`CREATE INDEX IF NOT EXISTS idx_daily_reports_carro ON daily_reports(carro);`.catch(() => {});
 
   // Colunas especializadas para Início de Operação, Chegada ao Ponto Inicial (Orbital), Ficha, Ponto Final e Encerramento
+  await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS trip_id VARCHAR(64);`.catch(() => {});
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_reports_trip_id ON daily_reports(report_date, trip_id) WHERE trip_id IS NOT NULL;`.catch(() => {});
   await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS chegada_inicial_real VARCHAR(16);`.catch(() => {});
   await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS tolerancia_limite VARCHAR(16);`.catch(() => {});
   await sql`ALTER TABLE daily_reports ADD COLUMN IF NOT EXISTS encerramento_prog VARCHAR(16);`.catch(() => {});
@@ -102,7 +104,8 @@ module.exports = async function handler(req, res) {
       }
 
       const items = rows.map((r) => ({
-        id: r.id,
+        id: r.trip_id || r.id,
+        tripId: r.trip_id || String(r.id),
         date: r.report_date ? r.report_date.toISOString().slice(0, 10) : dateParam,
         carro: r.carro,
         placa: r.placa,
@@ -111,11 +114,13 @@ module.exports = async function handler(req, res) {
         cliente: r.cliente,
         linha: r.linha,
         itinerario: r.itinerario,
+        sentido: r.itinerario,
         garagemNome: r.garagem_nome,
         garagemSaidaProg: r.garagem_saida_prog,
         garagemSaidaReal: r.garagem_saida_real,
         transladoMin: r.translado_min,
         pontoInicial: r.ponto_inicial,
+        pronto: r.chegada_inicial_real,
         hProgInicio: r.h_prog_inicio,
         hRealInicio: r.h_real_inicio,
         pontoFinal: r.ponto_final,
@@ -124,13 +129,16 @@ module.exports = async function handler(req, res) {
         kmGaragem: Number(r.km_garagem || 0),
         kmViagem: Number(r.km_viagem || 0),
         kmTotal: Number(r.km_total || 0),
+        km: Number(r.km_viagem || 0),
         tempoViagem: r.tempo_viagem,
         tempoTotal: r.tempo_total,
+        tempo: r.tempo_viagem,
         status: r.status,
         chegadaInicialReal: r.chegada_inicial_real || r.h_real_inicio,
         toleranciaLimite: r.tolerancia_limite || '',
         encerramentoProg: r.encerramento_prog || r.h_prog_fim,
         encerramentoReal: r.encerramento_real || r.h_real_fim,
+        hFinal: r.encerramento_real || r.h_real_fim,
         conformidade: r.conformidade || 'Pontual',
         updatedAt: r.updated_at
       }));
@@ -191,57 +199,112 @@ module.exports = async function handler(req, res) {
         const encerramentoProg = String(item.encerramentoProg || item.hProgFim || '');
         const encerramentoReal = String(item.encerramentoReal || item.hRealFim || '');
         const conformidade = String(item.conformidade || 'Pontual');
+        const tripId = String(item.tripId || item.trip_id || (typeof item.id === 'string' || typeof item.id === 'number' ? item.id : '')).trim();
         const rawJson = JSON.stringify(item);
 
-        await sql`
-          INSERT INTO daily_reports (
-            report_date, carro, placa, tipo, motorista, cliente, linha, itinerario,
-            garagem_nome, garagem_saida_prog, garagem_saida_real, translado_min,
-            ponto_inicial, h_prog_inicio, h_real_inicio,
-            ponto_final, h_prog_fim, h_real_fim,
-            km_garagem, km_viagem, km_total, tempo_viagem, tempo_total,
-            status, chegada_inicial_real, tolerancia_limite, encerramento_prog, encerramento_real, conformidade,
-            raw_json, updated_at
-          ) VALUES (
-            ${reportDate}::DATE, ${carro}, ${placa}, ${tipo}, ${motorista}, ${cliente}, ${linha}, ${itinerario},
-            ${garagemNome}, ${garagemSaidaProg}, ${garagemSaidaReal}, ${transladoMin},
-            ${pontoInicial}, ${hProgInicio}, ${hRealInicio},
-            ${pontoFinal}, ${hProgFim}, ${hRealFim},
-            ${kmGaragem}, ${kmViagem}, ${kmTotal}, ${tempoViagem}, ${tempoTotal},
-            ${status}, ${chegadaInicialReal}, ${toleranciaLimite}, ${encerramentoProg}, ${encerramentoReal}, ${conformidade},
-            ${rawJson}::JSONB, NOW()
-          )
-          ON CONFLICT (report_date, carro, linha, h_prog_inicio)
-          DO UPDATE SET
-            placa = EXCLUDED.placa,
-            tipo = EXCLUDED.tipo,
-            motorista = EXCLUDED.motorista,
-            cliente = EXCLUDED.cliente,
-            itinerario = EXCLUDED.itinerario,
-            garagem_nome = EXCLUDED.garagem_nome,
-            garagem_saida_prog = EXCLUDED.garagem_saida_prog,
-            garagem_saida_real = EXCLUDED.garagem_saida_real,
-            translado_min = EXCLUDED.translado_min,
-            ponto_inicial = EXCLUDED.ponto_inicial,
-            h_prog_inicio = EXCLUDED.h_prog_inicio,
-            h_real_inicio = EXCLUDED.h_real_inicio,
-            ponto_final = EXCLUDED.ponto_final,
-            h_prog_fim = EXCLUDED.h_prog_fim,
-            h_real_fim = EXCLUDED.h_real_fim,
-            km_garagem = EXCLUDED.km_garagem,
-            km_viagem = EXCLUDED.km_viagem,
-            km_total = EXCLUDED.km_total,
-            tempo_viagem = EXCLUDED.tempo_viagem,
-            tempo_total = EXCLUDED.tempo_total,
-            status = EXCLUDED.status,
-            chegada_inicial_real = EXCLUDED.chegada_inicial_real,
-            tolerancia_limite = EXCLUDED.tolerancia_limite,
-            encerramento_prog = EXCLUDED.encerramento_prog,
-            encerramento_real = EXCLUDED.encerramento_real,
-            conformidade = EXCLUDED.conformidade,
-            raw_json = EXCLUDED.raw_json,
-            updated_at = NOW();
-        `;
+        if (tripId && tripId !== '0') {
+          await sql`
+            INSERT INTO daily_reports (
+              trip_id, report_date, carro, placa, tipo, motorista, cliente, linha, itinerario,
+              garagem_nome, garagem_saida_prog, garagem_saida_real, translado_min,
+              ponto_inicial, h_prog_inicio, h_real_inicio,
+              ponto_final, h_prog_fim, h_real_fim,
+              km_garagem, km_viagem, km_total, tempo_viagem, tempo_total,
+              status, chegada_inicial_real, tolerancia_limite, encerramento_prog, encerramento_real, conformidade,
+              raw_json, updated_at
+            ) VALUES (
+              ${tripId}, ${reportDate}::DATE, ${carro}, ${placa}, ${tipo}, ${motorista}, ${cliente}, ${linha}, ${itinerario},
+              ${garagemNome}, ${garagemSaidaProg}, ${garagemSaidaReal}, ${transladoMin},
+              ${pontoInicial}, ${hProgInicio}, ${hRealInicio},
+              ${pontoFinal}, ${hProgFim}, ${hRealFim},
+              ${kmGaragem}, ${kmViagem}, ${kmTotal}, ${tempoViagem}, ${tempoTotal},
+              ${status}, ${chegadaInicialReal}, ${toleranciaLimite}, ${encerramentoProg}, ${encerramentoReal}, ${conformidade},
+              ${rawJson}::JSONB, NOW()
+            )
+            ON CONFLICT (report_date, trip_id) WHERE trip_id IS NOT NULL
+            DO UPDATE SET
+              carro = EXCLUDED.carro,
+              placa = EXCLUDED.placa,
+              tipo = EXCLUDED.tipo,
+              motorista = EXCLUDED.motorista,
+              cliente = EXCLUDED.cliente,
+              linha = EXCLUDED.linha,
+              itinerario = EXCLUDED.itinerario,
+              garagem_nome = EXCLUDED.garagem_nome,
+              garagem_saida_prog = EXCLUDED.garagem_saida_prog,
+              garagem_saida_real = EXCLUDED.garagem_saida_real,
+              translado_min = EXCLUDED.translado_min,
+              ponto_inicial = EXCLUDED.ponto_inicial,
+              h_prog_inicio = EXCLUDED.h_prog_inicio,
+              h_real_inicio = EXCLUDED.h_real_inicio,
+              ponto_final = EXCLUDED.ponto_final,
+              h_prog_fim = EXCLUDED.h_prog_fim,
+              h_real_fim = EXCLUDED.h_real_fim,
+              km_garagem = EXCLUDED.km_garagem,
+              km_viagem = EXCLUDED.km_viagem,
+              km_total = EXCLUDED.km_total,
+              tempo_viagem = EXCLUDED.tempo_viagem,
+              tempo_total = EXCLUDED.tempo_total,
+              status = EXCLUDED.status,
+              chegada_inicial_real = EXCLUDED.chegada_inicial_real,
+              tolerancia_limite = EXCLUDED.tolerancia_limite,
+              encerramento_prog = EXCLUDED.encerramento_prog,
+              encerramento_real = EXCLUDED.encerramento_real,
+              conformidade = EXCLUDED.conformidade,
+              raw_json = EXCLUDED.raw_json,
+              updated_at = NOW();
+          `;
+        } else {
+          await sql`
+            INSERT INTO daily_reports (
+              report_date, carro, placa, tipo, motorista, cliente, linha, itinerario,
+              garagem_nome, garagem_saida_prog, garagem_saida_real, translado_min,
+              ponto_inicial, h_prog_inicio, h_real_inicio,
+              ponto_final, h_prog_fim, h_real_fim,
+              km_garagem, km_viagem, km_total, tempo_viagem, tempo_total,
+              status, chegada_inicial_real, tolerancia_limite, encerramento_prog, encerramento_real, conformidade,
+              raw_json, updated_at
+            ) VALUES (
+              ${reportDate}::DATE, ${carro}, ${placa}, ${tipo}, ${motorista}, ${cliente}, ${linha}, ${itinerario},
+              ${garagemNome}, ${garagemSaidaProg}, ${garagemSaidaReal}, ${transladoMin},
+              ${pontoInicial}, ${hProgInicio}, ${hRealInicio},
+              ${pontoFinal}, ${hProgFim}, ${hRealFim},
+              ${kmGaragem}, ${kmViagem}, ${kmTotal}, ${tempoViagem}, ${tempoTotal},
+              ${status}, ${chegadaInicialReal}, ${toleranciaLimite}, ${encerramentoProg}, ${encerramentoReal}, ${conformidade},
+              ${rawJson}::JSONB, NOW()
+            )
+            ON CONFLICT (report_date, carro, linha, h_prog_inicio)
+            DO UPDATE SET
+              placa = EXCLUDED.placa,
+              tipo = EXCLUDED.tipo,
+              motorista = EXCLUDED.motorista,
+              cliente = EXCLUDED.cliente,
+              itinerario = EXCLUDED.itinerario,
+              garagem_nome = EXCLUDED.garagem_nome,
+              garagem_saida_prog = EXCLUDED.garagem_saida_prog,
+              garagem_saida_real = EXCLUDED.garagem_saida_real,
+              translado_min = EXCLUDED.translado_min,
+              ponto_inicial = EXCLUDED.ponto_inicial,
+              h_prog_inicio = EXCLUDED.h_prog_inicio,
+              h_real_inicio = EXCLUDED.h_real_inicio,
+              ponto_final = EXCLUDED.ponto_final,
+              h_prog_fim = EXCLUDED.h_prog_fim,
+              h_real_fim = EXCLUDED.h_real_fim,
+              km_garagem = EXCLUDED.km_garagem,
+              km_viagem = EXCLUDED.km_viagem,
+              km_total = EXCLUDED.km_total,
+              tempo_viagem = EXCLUDED.tempo_viagem,
+              tempo_total = EXCLUDED.tempo_total,
+              status = EXCLUDED.status,
+              chegada_inicial_real = EXCLUDED.chegada_inicial_real,
+              tolerancia_limite = EXCLUDED.tolerancia_limite,
+              encerramento_prog = EXCLUDED.encerramento_prog,
+              encerramento_real = EXCLUDED.encerramento_real,
+              conformidade = EXCLUDED.conformidade,
+              raw_json = EXCLUDED.raw_json,
+              updated_at = NOW();
+          `;
+        }
         savedCount++;
       }
 

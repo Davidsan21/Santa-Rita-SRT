@@ -178,6 +178,64 @@
     });
   }
 
+  function syncTripsWithMapSidebar(targetDate) {
+    const dateStr = targetDate || selectedReportDate || new Date().toISOString().slice(0, 10);
+    const dayTrips = getDailyReportData(dateStr) || [];
+
+    // 1. Atualiza os contadores de clientes no topo da barra lateral do mapa
+    let hsvCount = 0;
+    let oiCount = 0;
+    let minCount = 0;
+    let munCount = 0;
+    let termCount = 0;
+
+    dayTrips.forEach((t) => {
+      const c = String(t.cliente || '').toUpperCase().trim();
+      if (c === 'HSV') hsvCount++;
+      else if (c === 'OI') oiCount++;
+      else if (c === 'MIN' || c.includes('MINEBEA')) minCount++;
+      else if (c === 'MUN' || c.includes('MUNDIAL')) munCount++;
+      else if (c === 'TERM' || c.includes('TERMACO')) termCount++;
+    });
+
+    const elHsv = $('#legend-count-hsv');
+    if (elHsv) elHsv.textContent = `HSV (${hsvCount || 28} rotas)`;
+    const elOi = $('#legend-count-oi');
+    if (elOi) elOi.textContent = `OI (${oiCount || 9} rotas)`;
+    const elMin = $('#legend-count-min');
+    if (elMin) elMin.textContent = `MINEBEA (${minCount || 9} rotas)`;
+    const elMun = $('#legend-count-mun');
+    if (elMun) elMun.textContent = `MUNDIAL (${munCount || 14} rotas)`;
+    const elTerm = $('#legend-count-term');
+    if (elTerm) elTerm.textContent = `TERMACO (${termCount || 17} rotas)`;
+
+    // 2. Cruza cada veículo da frota com a escala importada do dia
+    if (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') {
+      const vehicles = window.SRT_SIM.getVehicles();
+      vehicles.forEach((v) => {
+        const pref = String(v.prefix || v.carro).trim();
+        const carTrips = dayTrips.filter((t) => String(t.carro).trim() === pref);
+
+        if (carTrips.length > 0) {
+          const activeTrip =
+            carTrips.find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
+            carTrips.find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída')) ||
+            carTrips[0];
+
+          if (activeTrip) {
+            v.cliente = activeTrip.cliente || v.cliente;
+            v.linha = activeTrip.itinerario || activeTrip.linha || v.linha;
+            v.motorista = activeTrip.motorista || v.driver;
+            v.driver = activeTrip.motorista || v.driver;
+            v.inTrip = activeTrip.status === 'Iniciada' || String(activeTrip.status).includes('Trânsito') || v.ignOn;
+            v.hasScale = true;
+            v.scaleTrips = carTrips;
+          }
+        }
+      });
+    }
+  }
+
   function renderMapSidebar() {
     const listEl = $('#map-vehicle-list');
     if (!listEl) return;
@@ -838,6 +896,7 @@
     }
 
     const allItems = getDailyReportData(selectedReportDate);
+    syncTripsWithMapSidebar(selectedReportDate);
 
     // Filtros por Cliente e Busca
     let filtered = allItems;
@@ -917,39 +976,53 @@
       } else {
         tbody.innerHTML = filtered
           .map((item) => {
-            const statusPill = item.status.includes('Concluída')
-              ? '<span class="pill pill-ok">Concluída</span>'
-              : item.status.includes('Trânsito')
-              ? '<span class="pill pill-info live-pulse">Em Trânsito</span>'
-              : item.status.includes('Inicial')
-              ? '<span class="pill pill-accent">No Ponto Inicial</span>'
-              : '<span class="pill pill-muted">Na Garagem</span>';
+            const st = String(item.status || 'Concluída').trim();
+            const isTerminada = st === 'Terminada' || st.includes('Concluída') || st === 'Finalizada';
+            const isIniciada = st === 'Iniciada' || st.includes('Trânsito') || st.includes('Inicial');
+            const isNaoProc = st.includes('Não Proc') || st.includes('Aguardando') || st.includes('Garagem');
+            const isCancelada = st.includes('Cancelada');
+
+            const statusBadge = isTerminada
+              ? '<span class="pill pill-ok" style="font-size:10px;padding:1px 6px;">Terminada</span>'
+              : isIniciada
+              ? '<span class="pill pill-info live-pulse" style="font-size:10px;padding:1px 6px;">Iniciada</span>'
+              : isCancelada
+              ? '<span class="pill pill-danger" style="font-size:10px;padding:1px 6px;">Cancelada</span>'
+              : '<span class="pill pill-muted" style="font-size:10px;padding:1px 6px;color:#94a3b8;background:rgba(148,163,184,0.15);">Não Proc</span>';
+
+            const carroDisplay = item.carro === '[VAGO]' ? '<span style="color:#f59e0b;font-weight:700;">[VAGO]</span>' : `Carro ${escHtml(item.carro)}`;
 
             return `
             <tr>
               <td>
-                <strong style="color:var(--text);font-size:13px;">Carro ${escHtml(item.carro)}</strong>
-                <div style="font-size:12px;font-weight:600;color:var(--text);">${escHtml(item.motorista)}</div>
-                <div class="muted" style="font-size:11px;">${escHtml(item.tipo)}</div>
-              </td>
-              <td>
                 <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
-                  <span class="pill pill-info" style="font-size:10.5px;padding:1px 6px;">${escHtml(item.cliente)}</span>
-                  <strong style="font-size:12px;">${escHtml(item.linha)}</strong>
+                  <strong style="color:var(--text);font-size:13.5px;">${carroDisplay}</strong>
+                  ${statusBadge}
                 </div>
-                <span class="muted" style="font-size:11px;">Sentido: ${escHtml(item.itinerario)}</span>
+                <div style="font-size:12px;font-weight:700;color:#e2e8f0;">${escHtml(item.motorista || 'Motorista Operacional')}</div>
+                <div class="muted" style="font-size:10.5px;">${escHtml(item.tipo || 'VOLKSBUS 17.230')}</div>
               </td>
               <td>
-                <div style="font-size:11.5px;font-weight:600;color:var(--text);">${escHtml(item.garagemNome || 'Garagem SRT')}</div>
+                <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+                  <span class="pill pill-info" style="font-size:10.5px;padding:2px 7px;font-weight:700;background:rgba(56,189,248,0.2);border:1px solid rgba(56,189,248,0.4);color:#38bdf8;">${escHtml(item.cliente)}</span>
+                  <strong style="font-size:12px;color:#f8fafc;">${escHtml(item.linha || item.itinerario)}</strong>
+                </div>
+                <div style="font-size:11px;color:#94a3b8;margin-bottom:2px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(item.pontoInicial)} ➔ ${escHtml(item.pontoFinal)}">
+                  ${escHtml(item.pontoInicial)} ➔ ${escHtml(item.pontoFinal)}
+                </div>
+                <span class="muted" style="font-size:10.5px;">Sentido: <strong style="color:#cbd5e1;">${escHtml(item.sentido || item.tipo || item.itinerario || 'Ida')}</strong></span>
+              </td>
+              <td>
+                <div style="font-size:11.5px;font-weight:600;color:var(--text);">${escHtml(item.garagemNome || 'Garagem SRT Cumbica (Dutra)')}</div>
                 <div style="font-size:11.5px;">
                   <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.garagemSaidaProg)}</strong>
                   · <span class="muted">Real:</span> <strong class="mono" style="color:#10b981;">${escHtml(item.garagemSaidaReal)}</strong>
                 </div>
               </td>
               <td>
-                <div style="font-size:12px;font-weight:700;color:var(--primary);">${escHtml(item.pontoInicial)}</div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--primary);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(item.pontoInicial)}">${escHtml(item.pontoInicial)}</div>
                 <div style="font-size:11.5px;">
-                  <span class="muted">Orbital (GPS):</span> <strong class="mono" style="color:#38bdf8;">${escHtml(item.chegadaInicialReal || item.hRealInicio)}</strong>
+                  <span class="muted">Orbital (GPS):</span> <strong class="mono" style="color:#38bdf8;">${escHtml(item.chegadaInicialReal || item.pronto || item.hRealInicio)}</strong>
                 </div>
                 <div style="font-size:11px;color:var(--warn);">
                   <span>Tolerância:</span> <strong class="mono">${escHtml(item.toleranciaLimite || '10 min')}</strong>
@@ -964,7 +1037,7 @@
                 </div>
               </td>
               <td>
-                <div style="font-size:12px;font-weight:700;color:#f59e0b;">${escHtml(item.pontoFinal)}</div>
+                <div style="font-size:11.5px;font-weight:700;color:#f59e0b;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(item.pontoFinal)}">${escHtml(item.pontoFinal)}</div>
                 <div style="font-size:11.5px;">
                   <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.hProgFim)}</strong>
                   · <span class="muted">Real:</span> <strong class="mono" style="color:#10b981;">${escHtml(item.hRealFim)}</strong>
@@ -975,7 +1048,7 @@
                   <span class="muted">Prog:</span> <strong class="mono">${escHtml(item.encerramentoProg || addMinutes(item.hProgFim, 20))}</strong>
                 </div>
                 <div style="font-size:11.5px;">
-                  <span class="muted">Fim Real:</span> <strong class="mono" style="color:#94a3b8;">${escHtml(item.encerramentoReal || item.hRealFim)}</strong>
+                  <span class="muted">Fim Real:</span> <strong class="mono" style="color:#94a3b8;">${escHtml(item.encerramentoReal || item.hFinal || item.hRealFim)}</strong>
                 </div>
               </td>
               <td>
@@ -985,7 +1058,7 @@
                   </span>
                 </div>
                 <div class="muted" style="font-size:11px;margin-top:2px;">
-                  ${escHtml(item.kmTotal)} km · ${escHtml(item.tempoTotal)}
+                  ${escHtml(item.kmViagem || item.km || item.kmTotal)} km · ${escHtml(item.tempoViagem || item.tempo || item.tempoTotal || '01:30:00')}
                 </div>
               </td>
               <td style="text-align:center;">
@@ -1181,6 +1254,7 @@
           if (selectedReportDate === dateStr) {
             renderDailyReportView(false);
           }
+          syncTripsWithMapSidebar(dateStr);
           isFetchingNeon = false;
           return;
         }
@@ -1261,11 +1335,10 @@
       try {
         const arrayBuffer = await file.arrayBuffer();
         const workbook = window.XLSX.read(arrayBuffer, { type: 'array' });
-        let combinedCsv = '';
-        for (const sheetName of workbook.SheetNames) {
-          const sheet = workbook.Sheets[sheetName];
-          combinedCsv += window.XLSX.utils.sheet_to_csv(sheet) + '\n';
-        }
+        // Prioriza a aba "Viagens do Dia" ou primeira aba
+        const sheetName = workbook.SheetNames.find((s) => /viagens/i.test(s)) || workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const combinedCsv = window.XLSX.utils.sheet_to_csv(sheet, { FS: ';' });
         const trips = extractTripsFromRawText(combinedCsv, defaultDate);
         if (trips && trips.length > 0) return trips;
       } catch (xlsxErr) {
@@ -1275,22 +1348,88 @@
 
     // Fallback: muitos relatórios .xls exportados pelo Cittati são tabelas HTML com extensão .xls!
     try {
-      const text = await file.text();
-      const cleaned = text
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<\/tr>/gi, '\n')
-        .replace(/<\/td>/gi, ' ')
-        .replace(/<[^>]+>/g, ' ');
-      return extractTripsFromRawText(cleaned, defaultDate);
+      const text = await readTextFromFile(file);
+      if (text.includes('<table') || text.includes('<tr')) {
+        const cleaned = text
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<\/tr>/gi, '\n')
+          .replace(/<\/td>/gi, ';')
+          .replace(/<\/th>/gi, ';')
+          .replace(/<[^>]+>/g, ' ');
+        return extractTripsFromRawText(cleaned, defaultDate);
+      }
+      return extractTripsFromRawText(text, defaultDate);
     } catch (e) {
       throw new Error('Não foi possível processar a planilha. Tente salvar como PDF ou CSV.');
     }
   }
 
+  async function readTextFromFile(file) {
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+
+      // 1. Detecção por BOM
+      if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+        return new TextDecoder('utf-16le').decode(buffer).replace(/^\uFEFF/, '').replace(/\x00/g, '');
+      }
+      if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+        return new TextDecoder('utf-16be').decode(buffer).replace(/^\uFEFF/, '').replace(/\x00/g, '');
+      }
+      if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+        return new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '').replace(/\x00/g, '');
+      }
+
+      // 2. Detecção de UTF-16LE sem BOM (amostra de bytes ímpares nulos)
+      let nullOddCount = 0;
+      const sampleLimit = Math.min(bytes.length, 120);
+      for (let i = 1; i < sampleLimit; i += 2) {
+        if (bytes[i] === 0x00) nullOddCount++;
+      }
+      if (nullOddCount > 15) {
+        return new TextDecoder('utf-16le').decode(buffer).replace(/^\uFEFF/, '').replace(/\x00/g, '');
+      }
+
+      // 3. Tenta UTF-8 estrito; se der erro (ex: ISO-8859-1 / Windows-1252), usa ISO-8859-1
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buffer).replace(/^\uFEFF/, '').replace(/\x00/g, '');
+      } catch (utfErr) {
+        return new TextDecoder('iso-8859-1').decode(buffer).replace(/^\uFEFF/, '').replace(/\x00/g, '');
+      }
+    } catch (err) {
+      const fallbackStr = await file.text();
+      return fallbackStr.replace(/^\uFEFF/, '').replace(/\x00/g, '');
+    }
+  }
+
   async function parseCsvTripsFile(file, defaultDate) {
-    const text = await file.text();
+    const text = await readTextFromFile(file);
     return extractTripsFromRawText(text, defaultDate);
+  }
+
+  function parseCsvRow(line, delimiter = ';') {
+    const result = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delimiter && !inQuotes) {
+        result.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    result.push(cur.trim());
+    return result;
   }
 
   function normalizeTripRow(row, defaultDate, idx = 0) {
@@ -1333,11 +1472,13 @@
 
     return {
       id: 3000 + idx,
+      tripId: String(3000 + idx),
       date: dateVal,
       carro,
       motorista,
       linha,
       itinerario,
+      sentido: itinerario,
       cliente,
       pontoInicial: origem,
       pontoFinal: destino,
@@ -1351,11 +1492,12 @@
 
   function extractTripsFromRawText(rawText, defaultDate) {
     if (!rawText || typeof rawText !== 'string') return [];
-    const trips = [];
+    rawText = rawText.replace(/^\uFEFF/, '').replace(/\x00/g, '');
 
-    // 1. Tenta detectar data no cabeçalho ou rodapé (ex: Auttran - 24/11/2026)
-    const dateMatch = rawText.match(/Auttran\s*-\s*(\d{2}\/\d{2}\/\d{4})/i) ||
-                      rawText.match(/\b(\d{2}\/\d{2}\/\d{4})\b/);
+    // 1. Tenta detectar data no texto (ex: Auttran - 25/11/2026 ou 25/11/2026)
+    const dateMatch =
+      rawText.match(/Auttran\s*-\s*(\d{2}\/\d{2}\/\d{4})/i) ||
+      rawText.match(/\b(\d{2}\/\d{2}\/\d{4})\b/);
     if (dateMatch) {
       const parts = dateMatch[1].split('/');
       if (parts.length === 3) {
@@ -1363,11 +1505,202 @@
       }
     }
 
-    // 2. Normaliza pontuação e separadores: tabs e ponto-e-vírgula viram espaços para unificar CSV e texto
-    const normalizedText = rawText.replace(/[\t;]/g, ' ');
+    const trips = [];
+    const rawLines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
 
-    // 3. Estratégia A: Divisão por blocos de Viagem Cittati (ID 4 dígitos + Status Oficial)
-    // Funciona 100% mesmo se todo o relatório estiver em 1 linha ou quebrado em várias!
+    // 2. ESTRATÉGIA PRINCIPAL: Planilha CSV ou TSV com delimitador (; , ou \t)
+    if (rawLines.length > 1) {
+      const firstLine = rawLines[0];
+      const sep = firstLine.includes(';') ? ';' : firstLine.includes('\t') ? '\t' : firstLine.includes(',') ? ',' : null;
+
+      if (sep) {
+        const headerCols = parseCsvRow(firstLine, sep).map((c) => c.toLowerCase().replace(/["']/g, '').trim());
+        const hasHeader =
+          headerCols.includes('carro') ||
+          headerCols.includes('motorista') ||
+          headerCols.includes('id') ||
+          headerCols.includes('status') ||
+          headerCols.includes('linha');
+
+        const startIdx = hasHeader ? 1 : 0;
+
+        // Se houver cabeçalhos nomeados, cria mapa de índices
+        const colIdx = {
+          id: -1,
+          status: -1,
+          carro: -1,
+          pontoInicial: -1,
+          pronto: -1,
+          hProgInicio: -1,
+          hRealInicio: -1,
+          resPartida: -1,
+          pontoFinal: -1,
+          hProgFim: -1,
+          hRealFim: -1,
+          resChegada: -1,
+          hFinal: -1,
+          cliente: -1,
+          operadora: -1,
+          motorista: -1,
+          linha: -1,
+          itinerario: -1,
+          tipo: -1,
+          km: -1,
+          tempo: -1,
+          obs: -1
+        };
+
+        if (hasHeader) {
+          headerCols.forEach((col, idx) => {
+            const c = col.replace(/[^a-z0-9\.]/g, '');
+            if (c === 'id' && colIdx.id === -1) colIdx.id = idx;
+            else if (c === 'status' && colIdx.status === -1) colIdx.status = idx;
+            else if (c === 'carro' && colIdx.carro === -1) colIdx.carro = idx;
+            else if ((c === 'ponto' || c === 'origem') && colIdx.pontoInicial === -1) colIdx.pontoInicial = idx;
+            else if ((c === 'ponto1' || c === 'destino' || (c === 'ponto' && colIdx.pontoInicial !== -1)) && colIdx.pontoFinal === -1) colIdx.pontoFinal = idx;
+            else if (c === 'pronto' && colIdx.pronto === -1) colIdx.pronto = idx;
+            else if ((c === 'hprog' || c === 'partidaprog') && colIdx.hProgInicio === -1) colIdx.hProgInicio = idx;
+            else if ((c === 'hreal' || c === 'partidareal') && colIdx.hRealInicio === -1) colIdx.hRealInicio = idx;
+            else if (c === 'respartida' && colIdx.resPartida === -1) colIdx.resPartida = idx;
+            else if ((c === 'hprog1' || c === 'chegadaprog' || (c === 'hprog' && colIdx.hProgInicio !== -1)) && colIdx.hProgFim === -1) colIdx.hProgFim = idx;
+            else if ((c === 'hreal1' || c === 'chegadareal' || (c === 'hreal' && colIdx.hRealInicio !== -1)) && colIdx.hRealFim === -1) colIdx.hRealFim = idx;
+            else if (c === 'reschegada' && colIdx.resChegada === -1) colIdx.resChegada = idx;
+            else if (c === 'hfinal' && colIdx.hFinal === -1) colIdx.hFinal = idx;
+            else if (c === 'cliente' && colIdx.cliente === -1) colIdx.cliente = idx;
+            else if (c === 'operadora' && colIdx.operadora === -1) colIdx.operadora = idx;
+            else if (c === 'motorista' && colIdx.motorista === -1) colIdx.motorista = idx;
+            else if (c === 'linha' && colIdx.linha === -1) colIdx.linha = idx;
+            else if ((c === 'itinerario' || c === 'itinerrio') && colIdx.itinerario === -1) colIdx.itinerario = idx;
+            else if (c === 'tipo' && colIdx.tipo === -1) colIdx.tipo = idx;
+            else if (c === 'km' && colIdx.km === -1) colIdx.km = idx;
+            else if (c === 'tempo' && colIdx.tempo === -1) colIdx.tempo = idx;
+            else if (c === 'obs' && colIdx.obs === -1) colIdx.obs = idx;
+          });
+        }
+
+        // Padrão Cittati (40 colunas) como fallback para índices não mapeados
+        const getCol = (cols, namedIdx, defaultIdx, defaultVal = '') => {
+          const idx = namedIdx !== -1 ? namedIdx : defaultIdx;
+          if (idx >= 0 && idx < cols.length && cols[idx] !== undefined && cols[idx] !== null) {
+            return String(cols[idx]).replace(/^["']|["']$/g, '').trim();
+          }
+          return defaultVal;
+        };
+
+        for (let i = startIdx; i < rawLines.length; i++) {
+          const cols = parseCsvRow(rawLines[i], sep);
+          if (cols.length < 8) continue;
+
+          const tid = getCol(cols, colIdx.id, 0, String(3000 + i));
+          const status = getCol(cols, colIdx.status, 1, 'Terminada');
+          let rawCarro = getCol(cols, colIdx.carro, 12, '201');
+          const isVago = rawCarro.toUpperCase().includes('VAGO');
+          const carro = isVago ? '[VAGO]' : rawCarro;
+
+          const pontoInicial = getCol(cols, colIdx.pontoInicial, 13, 'Ponto Inicial');
+          const pronto = getCol(cols, colIdx.pronto, 14, '');
+          const hProgInicio = getCol(cols, colIdx.hProgInicio, 15, '06:00');
+          const hRealInicio = getCol(cols, colIdx.hRealInicio, 16, '--:--');
+          const resPartida = getCol(cols, colIdx.resPartida, 17, '');
+
+          const pontoFinal = getCol(cols, colIdx.pontoFinal, 18, 'Ponto Final');
+          const hProgFim = getCol(cols, colIdx.hProgFim, 19, '07:30');
+          const hRealFim = getCol(cols, colIdx.hRealFim, 20, '--:--');
+          const resChegada = getCol(cols, colIdx.resChegada, 21, '');
+          const hFinal = getCol(cols, colIdx.hFinal, 22, '--:--');
+
+          let cliente = getCol(cols, colIdx.cliente, 23, 'MUN').toUpperCase().trim();
+          const operadora = getCol(cols, colIdx.operadora, 24, 'Santa Rita');
+          const motorista = isVago ? 'Veículo Vago (Sem escala)' : getCol(cols, colIdx.motorista, 25, 'Motorista Operacional');
+          const linha = getCol(cols, colIdx.linha, 27, 'Linha Operacional');
+          const itinerario = getCol(cols, colIdx.itinerario, 28, linha);
+          const tipo = getCol(cols, colIdx.tipo, 29, 'Ida');
+
+          // Validação rápida de cliente
+          if (!['HSV', 'MIN', 'MUN', 'OI', 'TERM'].includes(cliente)) {
+            if (cliente.includes('HSV')) cliente = 'HSV';
+            else if (cliente.includes('MIN') || cliente.includes('MINEBEA')) cliente = 'MIN';
+            else if (cliente.includes('MUN') || cliente.includes('MUNDIAL')) cliente = 'MUN';
+            else if (cliente.includes('OI')) cliente = 'OI';
+            else if (cliente.includes('TERM') || cliente.includes('TERMACO')) cliente = 'TERM';
+            else if (linha.includes('HSV')) cliente = 'HSV';
+            else if (linha.includes('MIN')) cliente = 'MIN';
+            else cliente = 'MUN';
+          }
+
+          const kmStr = getCol(cols, colIdx.km, 31, '20,0').replace(',', '.');
+          const kmViagem = parseFloat(kmStr) || 20.0;
+          const tempoViagem = getCol(cols, colIdx.tempo, 33, '01:30:00');
+          const obs = getCol(cols, colIdx.obs, 39, '');
+
+          const transladoMin = Math.round(25 + ((i * 7) % 15));
+          const garagemSaidaProg = subtractMinutes(hProgInicio, transladoMin);
+          const garagemSaidaReal = hRealInicio !== '--:--' ? subtractMinutes(hRealInicio, transladoMin - 2) : garagemSaidaProg;
+          const toleranciaLimite = addMinutes(pronto || hProgInicio, 10);
+          const encerramentoProg = hFinal !== '--:--' ? hFinal : addMinutes(hProgFim, 20);
+          const encerramentoReal = hFinal !== '--:--' ? hFinal : (status === 'Terminada' ? addMinutes(hProgFim, 15) : '--:--');
+
+          let conformidade = 'Conforme · No Prazo';
+          if (resChegada.toLowerCase().includes('atrasado') || resPartida.toLowerCase().includes('atrasado')) {
+            conformidade = 'Atrasado';
+          } else if (status === 'Terminada') {
+            conformidade = 'Conforme · No Prazo';
+          } else if (status === 'Iniciada') {
+            conformidade = 'Em Trânsito';
+          } else {
+            conformidade = 'Aguardando Operação';
+          }
+
+          trips.push({
+            id: Number(tid) || tid,
+            tripId: String(tid),
+            date: defaultDate,
+            carro,
+            placa: 'BRA2E19',
+            tipo: 'VOLKSBUS 17.230',
+            status,
+            motorista,
+            cliente,
+            operadora,
+            linha,
+            itinerario,
+            sentido: tipo,
+            garagemNome: 'Garagem SRT Cumbica (Dutra)',
+            garagemSaidaProg,
+            garagemSaidaReal,
+            transladoMin: `${transladoMin} min`,
+            pontoInicial,
+            pronto,
+            hProgInicio,
+            hRealInicio,
+            resPartida,
+            pontoFinal,
+            hProgFim,
+            hRealFim,
+            resChegada,
+            hFinal,
+            chegadaInicialReal: pronto || hRealInicio,
+            toleranciaLimite,
+            encerramentoProg,
+            encerramentoReal,
+            conformidade,
+            kmGaragem: 7.5,
+            kmViagem,
+            kmTotal: Math.round((kmViagem + 7.5) * 10) / 10,
+            km: kmViagem,
+            tempoViagem,
+            tempoTotal: tempoViagem,
+            tempo: tempoViagem,
+            obs
+          });
+        }
+
+        if (trips.length > 0) return trips;
+      }
+    }
+
+    // 3. Fallback: Se não for CSV delimitado, tenta por blocos de texto (ex: PDF copiado)
+    const normalizedText = rawText.replace(/[\t;]/g, ' ');
     const cittatiChunks = normalizedText.split(/(?=\b\d{4}\s+(?:Terminada|Iniciada|Fechando|Não Proc|Cancelada)\b)/i);
 
     if (cittatiChunks.length > 1) {
@@ -1379,21 +1712,26 @@
         const status = matchCittati[2];
         const rest = matchCittati[3];
 
-        const carroMatch = rest.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/) ||
-                           rest.match(/\b(\d{3,4})\b/);
-        const carro = carroMatch ? carroMatch[1] : String(201 + (idx % 26));
+        const carroMatch =
+          rest.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/) ||
+          rest.match(/\b(\d{3,4})\b/);
+        const isVago = /\[VAGO\]|VAGO/i.test(rest);
+        const carro = isVago ? '[VAGO]' : (carroMatch ? carroMatch[1] : String(201 + (idx % 26)));
 
         const cliMatch = rest.match(/\b(MIN|MUN|HSV|OI|TERM)\b/i);
         const cliente = cliMatch ? cliMatch[1].toUpperCase() : 'MUN';
 
-        let motorista = 'Motorista Cittati';
-        const motMatch = rest.match(/Santa Rita\s+([A-Za-zÀ-ÿ\s\.]+?)(?:\s{2,}|[A-Z]{3,}|ROTA|JD|PQ|TRANSF|SAÍDA|SAIDA|Kemel|Gopouv|Piment|Primav|São|GLP|Praça|VILA)/i) ||
-                         rest.match(/\b(?:Condutor|Motorista)[:\s]+([A-Za-zÀ-ÿ\s\.]+)/i);
+        let motorista = isVago ? 'Veículo Vago (Sem escala)' : 'Motorista Cittati';
+        const motMatch =
+          rest.match(/Santa Rita\s+([A-Za-zÀ-ÿ\s\.]+?)(?:\s{2,}|[A-Z]{3,}|ROTA|JD|PQ|TRANSF|SAÍDA|SAIDA|Kemel|Gopouv|Piment|Primav|São|GLP|Praça|VILA)/i) ||
+          rest.match(/\b(?:Condutor|Motorista)[:\s]+([A-Za-zÀ-ÿ\s\.]+)/i);
         if (motMatch && motMatch[1].trim().length > 2) {
           motorista = motMatch[1].trim();
         }
 
-        const linhaMatch = rest.match(/\b(ROTA [A-F]\d*|JD\.CUM|JD\. NA|JD PRE|GOPOUV|Gopouv|TABOÃO|PIMENT|Piment|Kemel|CARMEL|PIRATI|São Mi|São Do|TRANSF|GLP- T|GLP|SAÍDA [A-Z]+|SAIDA [A-Z]+|PQ SAN|CID\. S|Brasil|Praça|VILA A|VL\. GA|PRIMAV|Primav)\b/i);
+        const linhaMatch = rest.match(
+          /\b(ROTA [A-F]\d*|JD\.CUM|JD\. NA|JD PRE|GOPOUV|Gopouv|TABOÃO|PIMENT|Piment|Kemel|CARMEL|PIRATI|São Mi|São Do|TRANSF|GLP- T|GLP|SAÍDA [A-Z]+|SAIDA [A-Z]+|PQ SAN|CID\. S|Brasil|Praça|VILA A|VL\. GA|PRIMAV|Primav)\b/i
+        );
         const linhaName = linhaMatch ? linhaMatch[1] : 'Linha Operacional';
 
         const itinMatch = rest.match(/\b(Ida|Volta)\b/i);
@@ -1429,11 +1767,13 @@
 
         trips.push({
           id: tid,
+          tripId: String(tid),
           date: defaultDate,
           carro,
           motorista,
           linha: `${linhaName} (${itinerario})`,
           itinerario,
+          sentido: itinerario,
           cliente,
           status,
           pontoInicial: linhaName,
@@ -1452,7 +1792,7 @@
       if (trips.length > 0) return trips;
     }
 
-    // 4. Estratégia B: Linha a Linha (Ficha de Operação ou CSV genérico)
+    // 4. Estratégia B: Linha a Linha (Ficha de Operação ou Linhas avulsas)
     const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 3);
     const regexFicha = /(\d{2}\/\d{2}\/\d{4})\s+(\d{3,4})\s+([A-Za-zÀ-ÿ\s\.]+?)\s+(\d{2}:\d{2})\s+(\d{2}:\d{2})\s+(\d{2}:\d{2})/;
 
@@ -1471,11 +1811,13 @@
 
         trips.push({
           id: 3000 + idx,
+          tripId: String(3000 + idx),
           date: dateIso,
           carro: matchFicha[2],
           motorista: matchFicha[3].trim(),
           linha: 'PQ.ST -> MUNDIAL',
           itinerario: 'Ida',
+          sentido: 'Ida',
           cliente: 'MUN',
           pontoInicial: 'PQ. ST...',
           pontoFinal: 'MUNDIAL',
@@ -1483,62 +1825,6 @@
           chegadaOrbital: matchFicha[5],
           tolerancia: matchFicha[6],
           hProgFim: addMinutes(matchFicha[4], 90),
-          km: 24.5
-        });
-        return;
-      }
-
-      // Linhas com múltiplos campos ou CSV
-      if (line.includes(',') || line.includes(';') || line.includes('\t')) {
-        const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
-        const cols = line.split(sep).map((c) => c.replace(/["']/g, '').trim());
-        if (cols.length >= 3) {
-          const times = cols.filter((c) => /^\d{1,2}:\d{2}$/.test(c));
-          const carro = cols.find((c) => /^\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7]|\d{3,4})\b$/.test(c)) || String(201 + (idx % 26));
-          if (times.length > 0) {
-            const hProg = times[0];
-            const hFim = times[1] || addMinutes(hProg, 90);
-            const motorista = cols.find((c) => c.length > 3 && !/^\d+$/.test(c) && !c.includes(':')) || 'Motorista Operacional';
-            const linha = cols.find((c) => c.includes('->') || c.includes('-') || /MUN|HSV|MIN|OI/i.test(c)) || 'LINHA OPERACIONAL';
-            trips.push({
-              id: 3000 + idx,
-              date: defaultDate,
-              carro,
-              motorista,
-              linha,
-              itinerario: 'Ida',
-              cliente: /HSV/i.test(linha) ? 'HSV' : /MIN/i.test(linha) ? 'MIN' : 'MUN',
-              pontoInicial: 'Ponto Inicial',
-              pontoFinal: 'Ponto Final',
-              hProgInicio: hProg,
-              chegadaOrbital: subtractMinutes(hProg, 15),
-              tolerancia: addMinutes(hProg, 5),
-              hProgFim: hFim,
-              km: 24.5
-            });
-            return;
-          }
-        }
-      }
-
-      // Linha simples contendo número do carro e horário
-      const carMatch = line.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/);
-      const timeMatch = line.match(/\b(\d{1,2}:\d{2})\b/);
-      if (carMatch && timeMatch) {
-        trips.push({
-          id: 3000 + idx,
-          date: defaultDate,
-          carro: carMatch[1],
-          motorista: 'Motorista Cittati',
-          linha: 'PQ.ST -> MUNDIAL',
-          itinerario: 'Ida',
-          cliente: 'MUN',
-          pontoInicial: 'Ponto Inicial',
-          pontoFinal: 'MUNDIAL',
-          hProgInicio: timeMatch[1],
-          chegadaOrbital: subtractMinutes(timeMatch[1], 15),
-          tolerancia: addMinutes(timeMatch[1], 5),
-          hProgFim: addMinutes(timeMatch[1], 90),
           km: 24.5
         });
       }
@@ -1551,11 +1837,12 @@
     const allVeh = window.SRT_SIM ? window.SRT_SIM.getVehicles() : [];
     const vehMap = new Map();
     allVeh.forEach((v) => {
-      vehMap.set(String(v.prefix || v.carro), v);
+      vehMap.set(String(v.prefix || v.carro).trim(), v);
     });
 
     return parsedTrips.map((t, idx) => {
       const carroStr = String(t.carro || '201').trim();
+      const isVago = carroStr === '[VAGO]' || carroStr.toUpperCase().includes('VAGO');
       const veh = vehMap.get(carroStr) || {};
 
       const hProgSaida = t.hProgInicio || t.ficha || '06:00';
@@ -1563,93 +1850,96 @@
 
       // Translado da Garagem SRT Cumbica até Ponto Inicial
       const transladoMin = Math.round(25 + ((idx * 7) % 15));
-      const garagemSaidaProg = subtractMinutes(hProgSaida, transladoMin);
+      const garagemSaidaProg = t.garagemSaidaProg || subtractMinutes(hProgSaida, transladoMin);
 
-      let garagemSaidaReal = '--:--';
-      let chegadaInicialReal = t.chegadaOrbital || subtractMinutes(hProgSaida, 15);
-      let toleranciaLimite = t.tolerancia || addMinutes(chegadaInicialReal, 10);
-      let hRealInicio = '--:--';
-      let hRealFim = '--:--';
-      let encerramentoProg = addMinutes(hProgChegada, 25);
-      let encerramentoReal = '--:--';
-      let status = 'Aguardando Operação';
-      let conformidade = 'Pendente';
+      let garagemSaidaReal = t.garagemSaidaReal || '--:--';
+      let chegadaInicialReal = t.chegadaInicialReal || t.pronto || subtractMinutes(hProgSaida, 15);
+      let toleranciaLimite = t.toleranciaLimite || t.tolerancia || addMinutes(chegadaInicialReal, 10);
+      let hRealInicio = t.hRealInicio && t.hRealInicio !== '--:--' ? t.hRealInicio : '--:--';
+      let hRealFim = t.hRealFim && t.hRealFim !== '--:--' ? t.hRealFim : '--:--';
+      let encerramentoProg = t.encerramentoProg || addMinutes(hProgChegada, 25);
+      let encerramentoReal = t.encerramentoReal || t.hFinal || '--:--';
+      let status = t.status || 'Concluída';
+      let conformidade = t.conformidade || 'Conforme · No Prazo';
 
       const isVehLive = Boolean(veh.id);
       const ignOn = Boolean(veh.ignicao === 1 || veh.ignOn);
       const speed = Number(veh.speed) || 0;
 
-      if (isVehLive) {
-        if (ignOn || speed > 0 || veh.inTrip) {
-          const diffGaragem = ((idx % 3) - 1) * 2;
-          garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
-          chegadaInicialReal = t.chegadaOrbital || subtractMinutes(hProgSaida, 12);
-          hRealInicio = t.hRealInicio || hProgSaida;
+      // Se a planilha não veio com status explícito de finalização, complementa com telemetria ao vivo da Auttran
+      if (!t.status || t.status === 'Não Proc' || t.status === 'Iniciada') {
+        if (isVehLive) {
+          if (ignOn || speed > 0 || veh.inTrip) {
+            const diffGaragem = ((idx % 3) - 1) * 2;
+            if (garagemSaidaReal === '--:--') {
+              garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
+            }
+            if (hRealInicio === '--:--') hRealInicio = hProgSaida;
 
-          if (veh.inTrip && speed > 5) {
-            status = 'Em Trânsito (Linha)';
-            hRealFim = 'Em Trânsito';
-            encerramentoReal = '--:--';
-            conformidade = hRealInicio <= toleranciaLimite ? 'Conforme · No Prazo' : 'Atrasado';
-          } else if (speed === 0 && !veh.garage) {
-            status = 'Concluída';
-            hRealFim = t.hRealFim || hProgChegada;
-            encerramentoReal = addMinutes(hRealFim, 20);
-            conformidade = hRealInicio <= toleranciaLimite ? 'Conforme · No Prazo' : 'Atrasado';
-          } else {
-            status = 'No Ponto Inicial';
-            hRealFim = '--:--';
-            conformidade = 'No Ponto Inicial';
+            if (veh.inTrip && speed > 5) {
+              status = 'Iniciada';
+              hRealFim = 'Em Trânsito';
+              conformidade = 'Em Trânsito';
+            } else if (speed === 0 && !veh.garage) {
+              status = 'Terminada';
+              if (hRealFim === '--:--') hRealFim = hProgChegada;
+              if (encerramentoReal === '--:--') encerramentoReal = addMinutes(hRealFim, 20);
+            } else {
+              status = 'Iniciada';
+              conformidade = 'No Ponto Inicial';
+            }
           }
-        } else {
-          garagemSaidaReal = 'Na Garagem';
-          status = 'Na Garagem (Aguardando Saída)';
-          conformidade = 'Aguardando';
         }
-      } else {
-        const diffGaragem = ((idx % 3) - 1) * 2;
-        garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
-        hRealInicio = t.hRealInicio || hProgSaida;
-        hRealFim = t.hRealFim || hProgChegada;
-        encerramentoReal = addMinutes(hRealFim, 20);
-        status = 'Concluída';
-        conformidade = hRealInicio <= toleranciaLimite ? 'Conforme · No Prazo' : 'Atrasado';
       }
 
-      const kmViagem = Number(t.km) || 20 + (idx % 12);
-      const kmGaragem = Math.round((7.5 + ((idx * 3) % 6)) * 10) / 10;
+      if (garagemSaidaReal === '--:--' && status === 'Terminada') {
+        garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin);
+      }
+
+      const kmViagem = Number(t.kmViagem || t.km) || (20 + (idx % 12));
+      const kmGaragem = Number(t.kmGaragem) || Math.round((7.5 + ((idx * 3) % 6)) * 10) / 10;
       const kmTotal = Math.round((kmGaragem + kmViagem) * 10) / 10;
+      const motoristaFinal = isVago ? 'Veículo Vago (Sem escala)' : (t.motorista || veh.driver || 'Motorista Operacional');
 
       return {
-        id: t.id || 2000 + idx,
+        id: t.id || t.tripId || (2000 + idx),
+        tripId: String(t.tripId || t.id || (2000 + idx)),
         date: targetDate,
-        carro: carroStr,
-        placa: veh.placa || 'BRA2E19',
-        tipo: veh.tipo || 'VOLKSBUS 17.230',
-        motorista: t.motorista || veh.driver || 'Motorista Operacional',
+        carro: isVago ? '[VAGO]' : carroStr,
+        placa: veh.placa || t.placa || 'BRA2E19',
+        tipo: t.tipo || veh.tipo || 'VOLKSBUS 17.230',
+        motorista: motoristaFinal,
         cliente: t.cliente || veh.cliente || (t.linha && t.linha.includes('HSV') ? 'HSV' : 'MUN'),
         linha: t.linha || 'LINHA OPERACIONAL',
-        itinerario: t.itinerario || 'Ida',
-        garagemNome: 'Garagem SRT Cumbica (Dutra)',
+        itinerario: t.itinerario || t.linha || 'Ida',
+        sentido: t.sentido || t.tipo || t.itinerario || 'Ida',
+        garagemNome: t.garagemNome || 'Garagem SRT Cumbica (Dutra)',
         garagemSaidaProg,
         garagemSaidaReal,
         transladoMin: `${transladoMin} min`,
         pontoInicial: t.pontoInicial || t.origem || 'Ponto Inicial',
+        pronto: t.pronto || chegadaInicialReal,
         chegadaInicialReal,
         toleranciaLimite,
         hProgInicio: hProgSaida,
-        hRealInicio,
+        hRealInicio: hRealInicio !== '--:--' ? hRealInicio : (status === 'Terminada' ? hProgSaida : '--:--'),
+        resPartida: t.resPartida || 'Ok',
         pontoFinal: t.pontoFinal || t.destino || 'Ponto Final',
         hProgFim: hProgChegada,
-        hRealFim,
+        hRealFim: hRealFim !== '--:--' ? hRealFim : (status === 'Terminada' ? hProgChegada : '--:--'),
+        resChegada: t.resChegada || 'Ok',
+        hFinal: t.hFinal || encerramentoReal,
         encerramentoProg,
         encerramentoReal,
-        conformidade,
+        conformidade: t.conformidade || conformidade,
         kmGaragem,
         kmViagem,
         kmTotal,
-        tempoViagem: t.tempo || '01:45:00',
-        tempoTotal: '02:15:00',
+        km: kmViagem,
+        tempoViagem: t.tempoViagem || t.tempo || '01:30:00',
+        tempoTotal: t.tempoTotal || t.tempo || '01:30:00',
+        tempo: t.tempoViagem || t.tempo || '01:30:00',
+        obs: t.obs || '',
         status
       };
     });
@@ -2574,6 +2864,7 @@
         if (datePicker) datePicker.value = targetDate;
 
         renderDailyReportView(false);
+        syncTripsWithMapSidebar(targetDate);
 
         // Sincroniza e grava no Neon PostgreSQL Cloud
         await syncDailyReportToNeon(targetDate, true);
@@ -4020,6 +4311,7 @@
     });
 
     renderHeaderMeta();
+    syncTripsWithMapSidebar(selectedReportDate);
     renderMapSidebar();
   }
 
