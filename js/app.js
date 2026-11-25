@@ -1213,17 +1213,38 @@
   }
 
   async function parsePdfTripsFile(file, defaultDate) {
+    if (!window.pdfjsLib && window.ensurePdfJs) {
+      await window.ensurePdfJs().catch(() => {});
+    }
     if (!window.pdfjsLib) {
       throw new Error('Biblioteca PDF.js não carregada. Verifique a conexão com a internet.');
     }
     const arrayBuffer = await file.arrayBuffer();
-    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    let fullText = '';
+    let pdf;
+    try {
+      pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    } catch (err) {
+      console.warn('PDF.js worker erro, tentando fallback inline:', err);
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+      pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
+    }
 
+    let fullText = '';
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      const pageText = content.items.map((item) => item.str).join(' ');
+      let pageText = '';
+      let lastY = null;
+      for (const item of content.items) {
+        const y = item.transform ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+          pageText += '\n';
+        } else {
+          pageText += ' ';
+        }
+        pageText += item.str;
+        lastY = y;
+      }
       fullText += pageText + '\n';
     }
 
@@ -1231,22 +1252,40 @@
   }
 
   async function parseExcelTripsFile(file, defaultDate) {
-    if (!window.XLSX) {
-      throw new Error('Biblioteca SheetJS (XLSX) não carregada. Verifique a conexão com a internet.');
-    }
-    const arrayBuffer = await file.arrayBuffer();
-    const workbook = window.XLSX.read(arrayBuffer, { type: 'array' });
-    const sheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[sheetName];
-    const jsonRows = window.XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-
-    if (!Array.isArray(jsonRows) || jsonRows.length === 0) {
-      // Tenta extrair texto cru se sheet_to_json não achou cabeçalho padrão
-      const rawCsv = window.XLSX.utils.sheet_to_csv(worksheet);
-      return extractTripsFromRawText(rawCsv, defaultDate);
+    if (!window.XLSX && window.ensureXlsx) {
+      await window.ensureXlsx().catch(() => {});
     }
 
-    return jsonRows.map((row, idx) => normalizeTripRow(row, defaultDate, idx)).filter(Boolean);
+    // Tenta primeiro via SheetJS se disponível
+    if (window.XLSX) {
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const workbook = window.XLSX.read(arrayBuffer, { type: 'array' });
+        let combinedCsv = '';
+        for (const sheetName of workbook.SheetNames) {
+          const sheet = workbook.Sheets[sheetName];
+          combinedCsv += window.XLSX.utils.sheet_to_csv(sheet) + '\n';
+        }
+        const trips = extractTripsFromRawText(combinedCsv, defaultDate);
+        if (trips && trips.length > 0) return trips;
+      } catch (xlsxErr) {
+        console.warn('SheetJS falhou, tentando fallback em formato texto:', xlsxErr);
+      }
+    }
+
+    // Fallback: muitos relatórios .xls exportados pelo Cittati são tabelas HTML com extensão .xls!
+    try {
+      const text = await file.text();
+      const cleaned = text
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<\/tr>/gi, '\n')
+        .replace(/<\/td>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ');
+      return extractTripsFromRawText(cleaned, defaultDate);
+    } catch (e) {
+      throw new Error('Não foi possível processar a planilha. Tente salvar como PDF ou CSV.');
+    }
   }
 
   async function parseCsvTripsFile(file, defaultDate) {
@@ -1311,10 +1350,12 @@
   }
 
   function extractTripsFromRawText(rawText, defaultDate) {
+    if (!rawText || typeof rawText !== 'string') return [];
     const trips = [];
 
-    // Tenta detectar a data no rodapé ou cabeçalho do relatório (ex: Auttran - 24/11/2026)
-    const dateMatch = rawText.match(/Auttran\s*-\s*(\d{2}\/\d{2}\/\d{4})/i) || rawText.match(/\b(\d{2}\/\d{2}\/\d{4})\b/);
+    // 1. Tenta detectar data no cabeçalho ou rodapé (ex: Auttran - 24/11/2026)
+    const dateMatch = rawText.match(/Auttran\s*-\s*(\d{2}\/\d{2}\/\d{4})/i) ||
+                      rawText.match(/\b(\d{2}\/\d{2}\/\d{4})\b/);
     if (dateMatch) {
       const parts = dateMatch[1].split('/');
       if (parts.length === 3) {
@@ -1322,35 +1363,43 @@
       }
     }
 
-    const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 5);
+    // 2. Normaliza pontuação e separadores: tabs e ponto-e-vírgula viram espaços para unificar CSV e texto
+    const normalizedText = rawText.replace(/[\t;]/g, ' ');
 
-    // Formato 1: Cittati Oficial Viagens do Dia (ID de 4 dígitos + Status + Carro + Horários)
-    lines.forEach((line, idx) => {
-      const matchCittati = line.match(/^(\d{4})\s+(Terminada|Iniciada|Fechando|Não Proc|Cancelada)\b(.*)$/);
-      if (matchCittati) {
-        const tid = matchCittati[1];
+    // 3. Estratégia A: Divisão por blocos de Viagem Cittati (ID 4 dígitos + Status Oficial)
+    // Funciona 100% mesmo se todo o relatório estiver em 1 linha ou quebrado em várias!
+    const cittatiChunks = normalizedText.split(/(?=\b\d{4}\s+(?:Terminada|Iniciada|Fechando|Não Proc|Cancelada)\b)/i);
+
+    if (cittatiChunks.length > 1) {
+      cittatiChunks.forEach((chunk, idx) => {
+        const matchCittati = chunk.match(/^\s*(\d{4})\s+(Terminada|Iniciada|Fechando|Não Proc|Cancelada)\b([\s\S]*)$/i);
+        if (!matchCittati) return;
+
+        const tid = Number(matchCittati[1]);
         const status = matchCittati[2];
         const rest = matchCittati[3];
 
-        const carroMatch = rest.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/);
+        const carroMatch = rest.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/) ||
+                           rest.match(/\b(\d{3,4})\b/);
         const carro = carroMatch ? carroMatch[1] : String(201 + (idx % 26));
 
-        const cliMatch = rest.match(/\b(MIN|MUN|HSV|OI|TERM)\b/);
-        const cliente = cliMatch ? cliMatch[1] : 'MUN';
+        const cliMatch = rest.match(/\b(MIN|MUN|HSV|OI|TERM)\b/i);
+        const cliente = cliMatch ? cliMatch[1].toUpperCase() : 'MUN';
 
         let motorista = 'Motorista Cittati';
-        const motMatch = rest.match(/Santa Rita\s+([A-Za-zÀ-ÿ\s\.]+?)(?:\s{2,}|[A-Z]{3,}|ROTA|JD|PQ|TRANSF|SAÍDA|SAIDA|Kemel|Gopouv|Piment|Primav|São|GLP|Praça|VILA)/);
+        const motMatch = rest.match(/Santa Rita\s+([A-Za-zÀ-ÿ\s\.]+?)(?:\s{2,}|[A-Z]{3,}|ROTA|JD|PQ|TRANSF|SAÍDA|SAIDA|Kemel|Gopouv|Piment|Primav|São|GLP|Praça|VILA)/i) ||
+                         rest.match(/\b(?:Condutor|Motorista)[:\s]+([A-Za-zÀ-ÿ\s\.]+)/i);
         if (motMatch && motMatch[1].trim().length > 2) {
           motorista = motMatch[1].trim();
         }
 
-        const linhaMatch = rest.match(/\b(ROTA [A-F]|ROTA [A-F]\d*|JD\.CUM|JD\. NA|JD PRE|GOPOUV|Gopouv|TABOÃO|PIMENT|Piment|Kemel|CARMEL|PIRATI|São Mi|São Do|TRANSF|GLP- T|GLP|SAÍDA [A-Z]+|SAIDA [A-Z]+|PQ SAN|CID\. S|Brasil|Praça|VILA A|VL\. GA|PRIMAV|Primav)\b/);
+        const linhaMatch = rest.match(/\b(ROTA [A-F]\d*|JD\.CUM|JD\. NA|JD PRE|GOPOUV|Gopouv|TABOÃO|PIMENT|Piment|Kemel|CARMEL|PIRATI|São Mi|São Do|TRANSF|GLP- T|GLP|SAÍDA [A-Z]+|SAIDA [A-Z]+|PQ SAN|CID\. S|Brasil|Praça|VILA A|VL\. GA|PRIMAV|Primav)\b/i);
         const linhaName = linhaMatch ? linhaMatch[1] : 'Linha Operacional';
 
-        const itinMatch = rest.match(/\b(Ida|Volta)\b/);
+        const itinMatch = rest.match(/\b(Ida|Volta)\b/i);
         const itinerario = itinMatch ? itinMatch[1] : 'Ida';
 
-        const times = rest.match(/\b(\d{2}:\d{2})\b/g) || [];
+        const times = rest.match(/\b\d{2}:\d{2}\b/g) || [];
         let chegadaOrbital = '--:--';
         let hProgInicio = '--:--';
         let hRealInicio = '--:--';
@@ -1379,7 +1428,7 @@
         }
 
         trips.push({
-          id: Number(tid),
+          id: tid,
           date: defaultDate,
           carro,
           motorista,
@@ -1392,16 +1441,23 @@
           hProgInicio: hProgInicio !== '--:--' ? hProgInicio : '06:00',
           hRealInicio,
           chegadaOrbital,
-          tolerancia: addMinutes(chegadaOrbital !== '--:--' ? chegadaOrbital : hProgInicio, 10),
-          hProgFim: hProgFim !== '--:--' ? hProgFim : addMinutes(hProgInicio, 90),
+          tolerancia: addMinutes(chegadaOrbital !== '--:--' ? chegadaOrbital : (hProgInicio !== '--:--' ? hProgInicio : '06:00'), 10),
+          hProgFim: hProgFim !== '--:--' ? hProgFim : addMinutes(hProgInicio !== '--:--' ? hProgInicio : '06:00', 90),
           hRealFim,
           encerramentoReal,
           km: 24.5
         });
-        return;
-      }
-      // Ignora linhas de cabeçalho
-      if (line.toLowerCase().includes('prefixo') || line.toLowerCase().includes('motorista') && line.toLowerCase().includes('ficha')) {
+      });
+
+      if (trips.length > 0) return trips;
+    }
+
+    // 4. Estratégia B: Linha a Linha (Ficha de Operação ou CSV genérico)
+    const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 3);
+    const regexFicha = /(\d{2}\/\d{2}\/\d{4})\s+(\d{3,4})\s+([A-Za-zÀ-ÿ\s\.]+?)\s+(\d{2}:\d{2})\s+(\d{2}:\d{2})\s+(\d{2}:\d{2})/;
+
+    lines.forEach((line, idx) => {
+      if (/prefixo|veiculo|motorista|condutor/i.test(line) && /ficha|horario|saida/i.test(line)) {
         return;
       }
 
@@ -1432,39 +1488,40 @@
         return;
       }
 
-      // Formato 2: Delimitado por ponto-e-vírgula, vírgula ou tab
-      if (line.includes(';') || line.includes('\t') || line.includes(',')) {
+      // Linhas com múltiplos campos ou CSV
+      if (line.includes(',') || line.includes(';') || line.includes('\t')) {
         const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
         const cols = line.split(sep).map((c) => c.replace(/["']/g, '').trim());
-        if (cols.length >= 4) {
-          const carro = cols.find((c) => /^\d{3,4}$/.test(c)) || String(201 + (idx % 26));
+        if (cols.length >= 3) {
           const times = cols.filter((c) => /^\d{1,2}:\d{2}$/.test(c));
-          const hProg = times[0] || '06:00';
-          const hFim = times[1] || addMinutes(hProg, 90);
-          const motorista = cols.find((c) => c.length > 3 && !/^\d+$/.test(c) && !c.includes(':')) || 'Motorista Operacional';
-          const linha = cols.find((c) => c.includes('->') || c.includes('-') || c.toUpperCase().includes('MUN') || c.toUpperCase().includes('HSV')) || 'LINHA OPERACIONAL';
-
-          trips.push({
-            id: 3000 + idx,
-            date: defaultDate,
-            carro,
-            motorista,
-            linha,
-            itinerario: 'Ida',
-            cliente: linha.includes('HSV') ? 'HSV' : 'MUN',
-            pontoInicial: 'Ponto Inicial',
-            pontoFinal: 'Ponto Final',
-            hProgInicio: hProg,
-            chegadaOrbital: subtractMinutes(hProg, 15),
-            tolerancia: addMinutes(hProg, 5),
-            hProgFim: hFim,
-            km: 24.5
-          });
-          return;
+          const carro = cols.find((c) => /^\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7]|\d{3,4})\b$/.test(c)) || String(201 + (idx % 26));
+          if (times.length > 0) {
+            const hProg = times[0];
+            const hFim = times[1] || addMinutes(hProg, 90);
+            const motorista = cols.find((c) => c.length > 3 && !/^\d+$/.test(c) && !c.includes(':')) || 'Motorista Operacional';
+            const linha = cols.find((c) => c.includes('->') || c.includes('-') || /MUN|HSV|MIN|OI/i.test(c)) || 'LINHA OPERACIONAL';
+            trips.push({
+              id: 3000 + idx,
+              date: defaultDate,
+              carro,
+              motorista,
+              linha,
+              itinerario: 'Ida',
+              cliente: /HSV/i.test(linha) ? 'HSV' : /MIN/i.test(linha) ? 'MIN' : 'MUN',
+              pontoInicial: 'Ponto Inicial',
+              pontoFinal: 'Ponto Final',
+              hProgInicio: hProg,
+              chegadaOrbital: subtractMinutes(hProg, 15),
+              tolerancia: addMinutes(hProg, 5),
+              hProgFim: hFim,
+              km: 24.5
+            });
+            return;
+          }
         }
       }
 
-      // Formato 3: Linha com número de carro e horário
+      // Linha simples contendo número do carro e horário
       const carMatch = line.match(/\b(20[1-9]|21[1-3]|55[1-5]|57[1-3]|70[5-7]|77[1-9]|8670|90[5-9]|9170|96[1-7])\b/);
       const timeMatch = line.match(/\b(\d{1,2}:\d{2})\b/);
       if (carMatch && timeMatch) {
@@ -2339,6 +2396,7 @@
     const btnCancelModalUpload = $('#btn-cancel-modal-upload-trips');
     const tripsDropZone = $('#trips-drop-zone');
     const inputUploadTripsModal = $('#input-upload-trips-modal');
+    const inputUploadTripsDirect = $('#input-upload-trips-direct');
     const inputUploadTripsFile = $('#input-upload-trips-file');
     const tripsFileInfo = $('#trips-file-info');
     const tripsFileName = $('#trips-file-name');
@@ -2360,7 +2418,12 @@
       modalUploadTrips?.classList.add('hidden');
     }
 
-    btnOpenUploadTrips?.addEventListener('click', openUploadTripsModal);
+    btnOpenUploadTrips?.addEventListener('click', (e) => {
+      // Se clicou no label, deixa o input file direto abrir; caso seja botão, abre o modal
+      if (e.target.tagName !== 'INPUT') {
+        openUploadTripsModal();
+      }
+    });
     btnCloseModalUpload?.addEventListener('click', closeUploadTripsModal);
     btnCancelModalUpload?.addEventListener('click', closeUploadTripsModal);
     modalUploadTrips?.addEventListener('click', (e) => {
@@ -2397,6 +2460,13 @@
       }
     });
 
+    inputUploadTripsDirect?.addEventListener('change', (e) => {
+      if (e.target.files?.length) {
+        openUploadTripsModal();
+        handleTripsFileSelection(e.target.files[0]);
+      }
+    });
+
     inputUploadTripsFile?.addEventListener('change', (e) => {
       if (e.target.files?.length) {
         openUploadTripsModal();
@@ -2406,16 +2476,50 @@
 
     async function handleTripsFileSelection(file) {
       if (!file) return;
+      openUploadTripsModal();
       showToast(`Processando arquivo ${file.name}...`, 'info');
       const targetDate = tripsTargetDate?.value || selectedReportDate || new Date().toISOString().slice(0, 10);
 
       try {
-        currentParsedTrips = await parseUploadedTripsFile(file, targetDate);
+        let trips = [];
+        try {
+          trips = await parseUploadedTripsFile(file, targetDate);
+        } catch (localErr) {
+          console.warn('Parser local falhou, tentando fallback serverless /api/parse-trips...', localErr);
+        }
+
+        // Se local não achou ou falhou, tenta ler via endpoint serverless
+        if (!trips || trips.length === 0) {
+          try {
+            const text = await file.text();
+            const res = await fetch('/api/parse-trips', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text, fileName: file.name, targetDate })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (data && data.ok && Array.isArray(data.trips) && data.trips.length > 0) {
+              trips = data.trips;
+              if (data.targetDate && tripsTargetDate) {
+                tripsTargetDate.value = data.targetDate;
+              }
+            }
+          } catch (servErr) {
+            console.warn('Fallback serverless também falhou:', servErr);
+          }
+        }
+
+        currentParsedTrips = trips;
 
         if (!currentParsedTrips || currentParsedTrips.length === 0) {
           showToast('Nenhuma viagem válida foi detectada no arquivo. Verifique o formato.', 'warn');
           if (btnConfirmImportTrips) btnConfirmImportTrips.disabled = true;
           return;
+        }
+
+        // Se primeira viagem tem data identificada, preenche a data
+        if (currentParsedTrips[0]?.date && tripsTargetDate) {
+          tripsTargetDate.value = currentParsedTrips[0].date;
         }
 
         // Mostra informações do arquivo
@@ -2429,8 +2533,8 @@
         // Preenche prévia rápida
         if (tripsPreviewBox) tripsPreviewBox.classList.remove('hidden');
         if (tripsPreviewList) {
-          tripsPreviewList.innerHTML = currentParsedTrips.slice(0, 6).map((t) => `
-            <div style="display:flex;justify-content:space-between;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:4px;">
+          tripsPreviewList.innerHTML = currentParsedTrips.slice(0, 8).map((t) => `
+            <div style="display:flex;justify-content:space-between;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:4px;font-size:12px;">
               <span><strong>Carro ${escHtml(t.carro)}</strong> (${escHtml(t.motorista)})</span>
               <span style="color:#38bdf8;">${escHtml(t.linha)} · Saída: ${escHtml(t.hProgInicio)}</span>
             </div>

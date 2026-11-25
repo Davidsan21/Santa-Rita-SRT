@@ -30,8 +30,38 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
     if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      try {
+        const workerBlob = new Blob([
+          'importScripts("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js");'
+        ], { type: 'application/javascript' });
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(workerBlob);
+      } catch (e) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+      }
     }
+    window.ensurePdfJs = async function() {
+      if (window.pdfjsLib) return window.pdfjsLib;
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js';
+        s.onload = () => {
+          if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+          resolve(window.pdfjsLib);
+        };
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    };
+    window.ensureXlsx = async function() {
+      if (window.XLSX) return window.XLSX;
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js';
+        s.onload = () => resolve(window.XLSX);
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    };
   </script>
   <script src="js/params-data.js?v=22" defer></script>
   <script src="js/kml-routes-data.js?v=22" defer></script>
@@ -873,14 +903,15 @@
               <button id="btn-relatorio-today" class="btn btn-outline btn-xs" type="button">Hoje</button>
               <button id="btn-relatorio-yesterday" class="btn btn-outline btn-xs" type="button">Ontem</button>
               <button id="btn-relatorio-17" class="btn btn-outline btn-xs" type="button">17/11</button>
-              <button id="btn-open-upload-trips" class="btn btn-primary btn-xs" type="button" style="background:#0284c7;border-color:#0284c7;font-weight:700;display:inline-flex;align-items:center;gap:4px;" title="Subir PDF, XLS ou XLSX das Viagens do Dia para sincronizar automaticamente com a Auttran">
+              <label id="btn-open-upload-trips" class="btn btn-primary btn-xs" style="background:#0284c7;border-color:#0284c7;font-weight:700;display:inline-flex;align-items:center;gap:4px;cursor:pointer;" title="Subir PDF, XLS ou CSV das Viagens do Dia para sincronizar automaticamente com a Auttran">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                   <polyline points="17 8 12 3 7 8"/>
                   <line x1="12" y1="3" x2="12" y2="15"/>
                 </svg>
                 <span>Subir PDF / XLS</span>
-              </button>
+                <input type="file" id="input-upload-trips-direct" accept=".pdf,.xls,.xlsx,.csv,.txt" style="display:none;" />
+              </label>
               <button id="btn-relatorio-sync-db" class="btn btn-outline btn-xs" type="button" title="Salvar / Sincronizar Relatório no Neon PostgreSQL">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:3px;">
                   <ellipse cx="12" cy="5" rx="9" ry="3" />
