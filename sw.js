@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srt-mapa-v42';
+const CACHE_NAME = 'srt-mapa-v43';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

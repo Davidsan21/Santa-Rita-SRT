@@ -441,10 +441,13 @@
               const statusLabel = t.status || 'Programada';
               const isTerm = statusLabel.includes('Concluída') || statusLabel === 'Terminada' || statusLabel === 'Finalizada';
               const isInit = statusLabel.includes('Trânsito') || statusLabel === 'Iniciada' || statusLabel.includes('Inicial');
+              const isCancel = statusLabel.includes('Cancelada');
               const statusCls = isTerm
                 ? 'background:rgba(34,197,94,0.18);color:#4ade80;border:1px solid rgba(34,197,94,0.3);'
                 : isInit
                 ? 'background:rgba(234,179,8,0.22);color:#facc15;border:1px solid rgba(234,179,8,0.4);'
+                : isCancel
+                ? 'background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.4);'
                 : 'background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.25);';
 
               const pStart = t.hProgInicio || t.hProgSaida || '--:--';
@@ -465,11 +468,11 @@
                     <span>Condutor: <strong style="color:#e2e8f0;">${escHtml(t.motorista || 'Motorista')}</strong> · Cliente: <strong>${escHtml(t.cliente || 'SRT')}</strong> (${kmVal} km)</span>
                   </div>
                   <div style="display:flex; justify-content:space-between; font-size:11px; color:#cbd5e1; background:rgba(0,0,0,0.25); padding:4px 6px; border-radius:4px; margin-bottom:6px;">
-                    <div>Partida: Prog <strong>${pStart}</strong> | Real <strong style="color:${rStart !== '--:--' ? '#4ade80' : '#facc15'}">${rStart}</strong></div>
-                    <div>Chegada: Prog <strong>${pEnd}</strong> | Real <strong style="color:${rEnd !== '--:--' ? '#4ade80' : '#facc15'}">${rEnd}</strong></div>
+                    <div>Partida: Prog <strong>${pStart}</strong> | Real <strong style="color:${rStart !== '--:--' ? '#4ade80' : '#94a3b8'}">${rStart}</strong></div>
+                    <div>Chegada: Prog <strong>${pEnd}</strong> | Real <strong style="color:${rEnd !== '--:--' ? '#4ade80' : '#94a3b8'}">${rEnd}</strong></div>
                   </div>
                   <button type="button" class="btn btn-outline btn-xs btn-open-trip-replay" data-start="${sStart}" data-end="${sEnd}" style="width:100%; font-size:11px; padding:5px 8px; font-weight:700; color:#38bdf8; border-color:rgba(56,189,248,0.4); cursor:pointer;">
-                    ▶ Abrir Replay Desta Viagem (${sStart} → ${sEnd})
+                    ${isTerm ? `▶ Abrir Replay Desta Viagem (${sStart} → ${sEnd})` : `▶ Acompanhar Trajeto da Escala (${pStart} → ${pEnd})`}
                   </button>
                 </div>
               `;
@@ -736,7 +739,7 @@
   let selectedReportClient = 'TODOS';
   let reportSearchQuery = '';
 
-  const DAILY_REPORT_STORAGE_KEY = 'srt_daily_reports_v1';
+  const DAILY_REPORT_STORAGE_KEY = 'srt_daily_reports_v3';
 
   function getSavedDailyReports() {
     try {
@@ -776,7 +779,22 @@
   function getDailyReportData(dateStr) {
     const savedReports = getSavedDailyReports();
     if (savedReports[dateStr] && Array.isArray(savedReports[dateStr]) && savedReports[dateStr].length > 0) {
-      return savedReports[dateStr];
+      return savedReports[dateStr].map(item => {
+        const isExplicitNaoProc = item.status === 'Não Proc' || item.status === 'Programada' || (!item.hRealInicio || item.hRealInicio === '--:--');
+        if (isExplicitNaoProc && item.status !== 'Terminada' && item.status !== 'Iniciada') {
+          return {
+            ...item,
+            status: 'Não Proc',
+            hRealInicio: '--:--',
+            hRealFim: '--:--',
+            garagemSaidaReal: '--:--',
+            chegadaInicialReal: '--:--',
+            encerramentoReal: '--:--',
+            conformidade: 'Programada'
+          };
+        }
+        return item;
+      });
     }
 
     // Gerar a partir da escala oficial Cittati e veículos da frota
@@ -794,56 +812,74 @@
       const carroStr = String(t.carro || '');
       const veh = vehMap.get(carroStr) || {};
 
-      const hProgSaida = t.hProgSaida || '06:00';
-      const hProgChegada = t.hProgChegada || addMinutes(hProgSaida, 90);
+      const hProgSaida = t.hProgSaida || t.hProgInicio || '06:00';
+      const hProgChegada = t.hProgChegada || t.hProgFim || addMinutes(hProgSaida, 90);
 
       // Translado da Garagem SRT (Cumbica) até o Ponto Inicial (25 a 35 min)
       const transladoMin = Math.round(25 + ((idx * 7) % 15));
-      const garagemSaidaProg = subtractMinutes(hProgSaida, transladoMin);
+      const garagemSaidaProg = t.garagemSaidaProg || subtractMinutes(hProgSaida, transladoMin);
 
-      // Horário real da saída da garagem
-      const diffGaragem = ((idx % 3) - 1) * 2;
-      const garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
+      // Status e Horários Reais
+      const rawStatus = String(t.status || '').trim();
+      const hasRealSaida = Boolean(t.hRealSaida && t.hRealSaida !== '--:--');
+      const hasRealChegada = Boolean(t.hRealChegada && t.hRealChegada !== '--:--');
+      const isExplicitTerminada = rawStatus === 'Terminada' || rawStatus === 'Finalizada' || rawStatus.includes('Concluída');
+      const isExplicitIniciada = rawStatus === 'Iniciada' || rawStatus.includes('Trânsito') || t.resChegada === 'Em Trânsito';
+      const isNaoProc = rawStatus === 'Não Proc' || rawStatus === 'Programada' || (!hasRealSaida && !isExplicitTerminada && !isExplicitIniciada);
 
-      const hRealInicio = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : hProgSaida;
-      const hRealFim =
-        t.hRealChegada && t.hRealChegada !== '--:--'
-          ? t.hRealChegada
-          : t.status === 'Finalizada'
-          ? hProgChegada
-          : veh.ignOn
-          ? 'Em Trânsito'
-          : hProgChegada;
+      let status = 'Não Proc';
+      let hRealInicio = '--:--';
+      let hRealFim = '--:--';
+      let garagemSaidaReal = '--:--';
+      let chegadaInicialReal = '--:--';
+      let toleranciaLimite = t.tolerancia || t.toleranciaLimite || addMinutes(hProgSaida, 10);
+      let encerramentoProg = t.encerramentoProg || addMinutes(hProgChegada, 25);
+      let encerramentoReal = '--:--';
+      let conformidade = 'Programada';
+
+      if (!isNaoProc && (isExplicitTerminada || (hasRealSaida && hasRealChegada))) {
+        status = 'Terminada';
+        hRealInicio = hasRealSaida ? t.hRealSaida : hProgSaida;
+        hRealFim = hasRealChegada ? t.hRealChegada : hProgChegada;
+        const diffGaragem = ((idx % 3) - 1) * 2;
+        garagemSaidaReal = t.garagemSaidaReal && t.garagemSaidaReal !== '--:--'
+          ? t.garagemSaidaReal
+          : subtractMinutes(hRealInicio, transladoMin - diffGaragem);
+        const minAntesInicio = 15 + (idx % 10);
+        chegadaInicialReal = t.orbital || t.chegadaInicialReal || subtractMinutes(hRealInicio, minAntesInicio);
+        toleranciaLimite = t.tolerancia || t.toleranciaLimite || addMinutes(chegadaInicialReal, 10);
+        encerramentoReal = t.encerramentoReal && t.encerramentoReal !== '--:--'
+          ? t.encerramentoReal
+          : (hRealFim !== '--:--' ? addMinutes(hRealFim, 20) : '--:--');
+
+        if (hRealInicio > hProgSaida) {
+          conformidade = 'Atrasado';
+        } else {
+          conformidade = 'Conforme · No Prazo';
+        }
+      } else if (!isNaoProc && (isExplicitIniciada || (hasRealSaida && !hasRealChegada))) {
+        status = 'Iniciada';
+        hRealInicio = hasRealSaida ? t.hRealSaida : hProgSaida;
+        hRealFim = 'Em Trânsito';
+        garagemSaidaReal = t.garagemSaidaReal && t.garagemSaidaReal !== '--:--'
+          ? t.garagemSaidaReal
+          : subtractMinutes(hRealInicio, transladoMin);
+        chegadaInicialReal = t.orbital || t.chegadaInicialReal || subtractMinutes(hRealInicio, 15);
+        toleranciaLimite = t.tolerancia || t.toleranciaLimite || addMinutes(chegadaInicialReal, 10);
+        conformidade = 'Em Trânsito';
+      } else {
+        status = 'Não Proc';
+        hRealInicio = '--:--';
+        hRealFim = '--:--';
+        garagemSaidaReal = '--:--';
+        chegadaInicialReal = '--:--';
+        encerramentoReal = '--:--';
+        conformidade = 'Programada';
+      }
 
       const kmViagem = Number(t.km) || 20 + (idx % 12);
       const kmGaragem = Math.round((7.5 + ((idx * 3) % 6)) * 10) / 10;
       const kmTotal = Math.round((kmGaragem + kmViagem) * 10) / 10;
-
-      // 2ª Etapa: Chegada ao Ponto Inicial (Orbital GPS) e Tolerância
-      const minAntesInicio = 15 + (idx % 10);
-      const chegadaInicialReal = t.orbital || subtractMinutes(hProgSaida, minAntesInicio);
-      const toleranciaLimite = t.tolerancia || addMinutes(chegadaInicialReal, 10);
-
-      // 5ª Etapa: Encerramento da Operação (Fim de percurso e desligamento)
-      const encerramentoProg = addMinutes(hProgChegada, 25);
-      const encerramentoReal =
-        hRealFim !== '--:--' && hRealFim !== 'Em Trânsito' ? addMinutes(hRealFim, 20) : '--:--';
-
-      let conformidade = 'Pontual (Dentro da Tolerância)';
-      if (hRealInicio > hProgSaida) {
-        conformidade = 'Atrasado';
-      } else if (chegadaInicialReal <= toleranciaLimite) {
-        conformidade = 'Conforme · No Prazo';
-      }
-
-      let status = 'Concluída';
-      if (t.resChegada === 'Em Trânsito' || hRealFim === 'Em Trânsito' || (veh.ignOn && veh.speed > 5)) {
-        status = 'Em Trânsito (Linha)';
-      } else if (veh.ignOn && veh.speed === 0) {
-        status = 'No Ponto Inicial';
-      } else if (veh.ignOn === false && veh.garage) {
-        status = 'Na Garagem (Aguardando Saída)';
-      }
 
       return {
         id: t.id || 1000 + idx,
@@ -1635,13 +1671,17 @@
 
           const transladoMin = Math.round(25 + ((i * 7) % 15));
           const garagemSaidaProg = subtractMinutes(hProgInicio, transladoMin);
-          const garagemSaidaReal = hRealInicio !== '--:--' ? subtractMinutes(hRealInicio, transladoMin - 2) : garagemSaidaProg;
+          const isNaoProcTrip = status === 'Não Proc' || status === 'Programada' || hRealInicio === '--:--';
+          const garagemSaidaReal = !isNaoProcTrip && hRealInicio !== '--:--' ? subtractMinutes(hRealInicio, transladoMin - 2) : '--:--';
           const toleranciaLimite = addMinutes(pronto || hProgInicio, 10);
           const encerramentoProg = hFinal !== '--:--' ? hFinal : addMinutes(hProgFim, 20);
-          const encerramentoReal = hFinal !== '--:--' ? hFinal : (status === 'Terminada' ? addMinutes(hProgFim, 15) : '--:--');
+          const encerramentoReal = !isNaoProcTrip && (hFinal !== '--:--' ? hFinal : (status === 'Terminada' && hRealFim !== '--:--' ? addMinutes(hRealFim, 15) : '--:--'));
+          const chegadaInicialReal = !isNaoProcTrip && pronto ? pronto : (isNaoProcTrip ? '--:--' : hRealInicio);
 
-          let conformidade = 'Conforme · No Prazo';
-          if (resChegada.toLowerCase().includes('atrasado') || resPartida.toLowerCase().includes('atrasado')) {
+          let conformidade = 'Programada';
+          if (isNaoProcTrip) {
+            conformidade = 'Programada';
+          } else if (resChegada.toLowerCase().includes('atrasado') || resPartida.toLowerCase().includes('atrasado')) {
             conformidade = 'Atrasado';
           } else if (status === 'Terminada') {
             conformidade = 'Conforme · No Prazo';
@@ -1679,7 +1719,7 @@
             hRealFim,
             resChegada,
             hFinal,
-            chegadaInicialReal: pronto || hRealInicio,
+            chegadaInicialReal,
             toleranciaLimite,
             encerramentoProg,
             encerramentoReal,
@@ -1859,41 +1899,33 @@
       let hRealFim = t.hRealFim && t.hRealFim !== '--:--' ? t.hRealFim : '--:--';
       let encerramentoProg = t.encerramentoProg || addMinutes(hProgChegada, 25);
       let encerramentoReal = t.encerramentoReal || t.hFinal || '--:--';
-      let status = t.status || 'Concluída';
-      let conformidade = t.conformidade || 'Conforme · No Prazo';
+      let status = t.status || 'Não Proc';
+      let conformidade = t.conformidade || 'Programada';
 
-      const isVehLive = Boolean(veh.id);
-      const ignOn = Boolean(veh.ignicao === 1 || veh.ignOn);
-      const speed = Number(veh.speed) || 0;
+      const isExplicitTerminada = status === 'Terminada' || status === 'Finalizada' || status.includes('Concluída');
+      const isExplicitIniciada = status === 'Iniciada' || status.includes('Trânsito');
+      const isNaoProc = status === 'Não Proc' || status === 'Programada' || (!isExplicitTerminada && !isExplicitIniciada && hRealInicio === '--:--');
 
-      // Se a planilha não veio com status explícito de finalização, complementa com telemetria ao vivo da Auttran
-      if (!t.status || t.status === 'Não Proc' || t.status === 'Iniciada') {
-        if (isVehLive) {
-          if (ignOn || speed > 0 || veh.inTrip) {
-            const diffGaragem = ((idx % 3) - 1) * 2;
-            if (garagemSaidaReal === '--:--') {
-              garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin - diffGaragem);
-            }
-            if (hRealInicio === '--:--') hRealInicio = hProgSaida;
-
-            if (veh.inTrip && speed > 5) {
-              status = 'Iniciada';
-              hRealFim = 'Em Trânsito';
-              conformidade = 'Em Trânsito';
-            } else if (speed === 0 && !veh.garage) {
-              status = 'Terminada';
-              if (hRealFim === '--:--') hRealFim = hProgChegada;
-              if (encerramentoReal === '--:--') encerramentoReal = addMinutes(hRealFim, 20);
-            } else {
-              status = 'Iniciada';
-              conformidade = 'No Ponto Inicial';
-            }
-          }
+      if (isNaoProc) {
+        status = 'Não Proc';
+        hRealInicio = '--:--';
+        hRealFim = '--:--';
+        garagemSaidaReal = '--:--';
+        chegadaInicialReal = '--:--';
+        encerramentoReal = '--:--';
+        conformidade = 'Programada';
+      } else if (isExplicitTerminada) {
+        status = 'Terminada';
+        if (garagemSaidaReal === '--:--' && hRealInicio !== '--:--') {
+          garagemSaidaReal = subtractMinutes(hRealInicio, transladoMin);
         }
-      }
-
-      if (garagemSaidaReal === '--:--' && status === 'Terminada') {
-        garagemSaidaReal = subtractMinutes(hProgSaida, transladoMin);
+        if (hRealFim === '--:--') hRealFim = hProgChegada;
+        if (encerramentoReal === '--:--') encerramentoReal = addMinutes(hRealFim, 20);
+        conformidade = hRealInicio > hProgSaida ? 'Atrasado' : 'Conforme · No Prazo';
+      } else if (isExplicitIniciada) {
+        status = 'Iniciada';
+        hRealFim = 'Em Trânsito';
+        conformidade = 'Em Trânsito';
       }
 
       const kmViagem = Number(t.kmViagem || t.km) || (20 + (idx % 12));
