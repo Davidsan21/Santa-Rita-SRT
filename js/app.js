@@ -219,11 +219,11 @@
         if (carTrips.length > 0) {
           const activeTrip =
             carTrips.find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
-            carTrips.find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída')) ||
+            carTrips.find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
             carTrips[0];
 
-          if (activeTrip) {
-            v.cliente = activeTrip.cliente || v.cliente;
+          if (activeTrip && activeTrip.cliente) {
+            v.cliente = String(activeTrip.cliente).trim().toUpperCase();
             v.linha = activeTrip.itinerario || activeTrip.linha || v.linha;
             v.motorista = activeTrip.motorista || v.driver;
             v.driver = activeTrip.motorista || v.driver;
@@ -234,7 +234,21 @@
         }
       });
     }
+
+    // 3. Força a atualização IMEDIATA dos marcadores do mapa com as novas etiquetas de cliente
+    if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
+      window.SRT_MAP.updateVehicles(onSelectVehicle);
+    }
+    renderMapSidebar();
   }
+
+  // Hook global para fornecer a escala ativa do dia para o simulador/telemetria
+  window.SRT_GET_ACTIVE_DAY_TRIPS = function(carroFilter) {
+    const dateStr = selectedReportDate || new Date().toISOString().slice(0, 10);
+    const trips = getDailyReportData(dateStr) || [];
+    if (!carroFilter) return trips;
+    return trips.filter((t) => String(t.carro).trim() === String(carroFilter).trim());
+  };
 
   function renderMapSidebar() {
     const listEl = $('#map-vehicle-list');

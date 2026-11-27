@@ -93,12 +93,17 @@ window.SRT_MAP = (function () {
     const selGlow = isSelected
       ? `filter:drop-shadow(0 0 8px rgba(14,165,233,1)) drop-shadow(0 5px 10px rgba(0,0,0,0.55));`
       : `filter:drop-shadow(0 0 4px ${pal.halo}) drop-shadow(0 4px 7px rgba(0,0,0,0.48));`;
-    const clientText = String(v.cliente || '').trim();
+    const clientText = String(v.cliente || '').trim().toUpperCase();
     const speedText = v.ignOn && v.speed > 0 && v.cnx === 1 ? `${v.speed} km/h` : '';
     const clientStyleMap = {
       HSV: 'background:#2563eb;color:#ffffff;',
       MUN: 'background:#f59e0b;color:#0f172a;',
-      TERM: 'background:#9333ea;color:#ffffff;'
+      MUNDIAL: 'background:#f59e0b;color:#0f172a;',
+      TERM: 'background:#9333ea;color:#ffffff;',
+      TERMACO: 'background:#9333ea;color:#ffffff;',
+      OI: 'background:#eab308;color:#0f172a;',
+      MIN: 'background:#ec4899;color:#ffffff;',
+      MINEBEA: 'background:#ec4899;color:#ffffff;'
     };
     const clientStyle = clientStyleMap[clientText] || 'background:#334155;color:#ffffff;';
     const labelHtml =

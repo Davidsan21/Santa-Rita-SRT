@@ -536,16 +536,29 @@ window.SRT_SIM = (function () {
     if (pkt.cliente) {
       v.cliente = pkt.cliente;
     } else {
-      // Fallback inteligente para escala programada do veículo
-      const allTrips = window.SRT_TRIPS_DATA || [];
-      const scheduled = allTrips.find((t) => String(t.carro) === String(v.prefix || v.carro) && (t.status === 'Iniciada' || t.status === 'Programada'));
-      if (scheduled) {
-        v.cliente = scheduled.cliente || v.cliente;
-        if (!v.linha) v.linha = scheduled.linha || '';
-        if (!v.driver) v.driver = scheduled.motorista || '';
-        v.inTrip = true;
+      // Prioridade 1: Escala do dia importada/ativa para este veículo (upload PDF/XLS/Neon)
+      const dayTrips = (window.SRT_GET_ACTIVE_DAY_TRIPS ? window.SRT_GET_ACTIVE_DAY_TRIPS(v.prefix || v.carro) : null) || (v.scaleTrips || []);
+      const activeTrip =
+        (dayTrips || []).find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
+        (dayTrips || []).find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
+        (dayTrips && dayTrips.length > 0 ? dayTrips[0] : null);
+
+      if (activeTrip && activeTrip.cliente) {
+        v.cliente = String(activeTrip.cliente).trim().toUpperCase();
+        if (activeTrip.linha || activeTrip.itinerario) v.linha = activeTrip.itinerario || activeTrip.linha;
+        if (activeTrip.motorista) v.driver = activeTrip.motorista;
+        v.hasScale = true;
       } else {
-        v.cliente = pkt.cliente !== undefined ? pkt.cliente : v.cliente;
+        // Prioridade 2: Fallback estático
+        const allTrips = window.SRT_TRIPS_DATA || [];
+        const scheduled = allTrips.find((t) => String(t.carro) === String(v.prefix || v.carro) && (t.status === 'Iniciada' || t.status === 'Programada'));
+        if (scheduled && scheduled.cliente) {
+          v.cliente = scheduled.cliente;
+          if (!v.linha) v.linha = scheduled.linha || '';
+          if (!v.driver) v.driver = scheduled.motorista || '';
+        } else if (pkt.cliente !== undefined) {
+          v.cliente = pkt.cliente;
+        }
       }
     }
     if (pkt.linha) v.linha = pkt.linha;
