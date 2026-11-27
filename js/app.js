@@ -439,15 +439,15 @@
       }
 
       <!-- VIAGENS DO DIA (AUTTRAN CITTATI) -->
-      <div class="drawer-trips-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.25);">
-        <div style="font-size:11px; font-weight:800; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+      <div class="drawer-trips-box" style="margin-top:14px; padding:12px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);">
+        <div style="font-size:11px; font-weight:800; color:var(--primary); letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
           <div style="display:flex; align-items:center; gap:6px;">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             VIAGENS DO DIA (${escHtml(activeDate)}):
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="btn btn-outline btn-xs btn-open-modal-upload-drawer" style="font-size:10px;padding:2px 6px;color:#38bdf8;border-color:rgba(56,189,248,0.4);cursor:pointer;">+ Subir PDF/XLS</button>
-            <span style="font-size:10px; color:#cbd5e1;">${vehTrips.length} programada(s)</span>
+            <button type="button" class="btn btn-outline btn-xs btn-open-modal-upload-drawer" style="font-size:10px;padding:2px 6px;color:var(--primary);border-color:var(--border);cursor:pointer;">+ Subir PDF/XLS</button>
+            <span style="font-size:10px; color:var(--text-muted);">${vehTrips.length} programada(s)</span>
           </div>
         </div>
         ${vehTrips.length ? `
@@ -458,12 +458,12 @@
               const isInit = statusLabel.includes('Trânsito') || statusLabel === 'Iniciada' || statusLabel.includes('Inicial');
               const isCancel = statusLabel.includes('Cancelada');
               const statusCls = isTerm
-                ? 'background:rgba(34,197,94,0.18);color:#4ade80;border:1px solid rgba(34,197,94,0.3);'
+                ? 'background:#d1fae5;color:#059669;border:1px solid #a7f3d0;'
                 : isInit
-                ? 'background:rgba(234,179,8,0.22);color:#facc15;border:1px solid rgba(234,179,8,0.4);'
+                ? 'background:#fef3c7;color:#d97706;border:1px solid #fde68a;'
                 : isCancel
-                ? 'background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.4);'
-                : 'background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.25);';
+                ? 'background:#fee2e2;color:#dc2626;border:1px solid #fca5a5;'
+                : 'background:var(--surface);color:var(--text-muted);border:1px solid var(--border);';
 
               const pStart = t.hProgInicio || t.hProgSaida || '--:--';
               const rStart = t.hRealInicio || t.hRealSaida || '--:--';
@@ -474,19 +474,19 @@
               const kmVal = t.kmTotal || t.kmViagem || t.km || 25;
 
               return `
-                <div style="padding:8px 10px; border-radius:8px; background:rgba(30,41,59,0.7); border:1px solid rgba(255,255,255,0.08); font-size:11.5px;">
+                <div style="padding:8px 10px; border-radius:8px; background:var(--surface); border:1px solid var(--border); font-size:11.5px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <strong style="color:#f8fafc;">${escHtml(t.linha || 'Operação')} · ${escHtml(t.itinerario || 'Ida')}</strong>
+                    <strong style="color:var(--text);">${escHtml(t.linha || 'Operação')} · ${escHtml(t.itinerario || 'Ida')}</strong>
                     <span style="padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; ${statusCls}">${escHtml(statusLabel)}</span>
                   </div>
-                  <div style="color:#94a3b8; font-size:11px; margin-bottom:4px;">
-                    <span>Condutor: <strong style="color:#e2e8f0;">${escHtml(t.motorista || 'Motorista')}</strong> · Cliente: <strong>${escHtml(t.cliente || 'SRT')}</strong> (${kmVal} km)</span>
+                  <div style="color:var(--text-muted); font-size:11px; margin-bottom:4px;">
+                    <span>Condutor: <strong style="color:var(--text);">${escHtml(t.motorista || 'Motorista')}</strong> · Cliente: <strong>${escHtml(t.cliente || 'SRT')}</strong> (${kmVal} km)</span>
                   </div>
-                  <div style="display:flex; justify-content:space-between; font-size:11px; color:#cbd5e1; background:rgba(0,0,0,0.25); padding:4px 6px; border-radius:4px; margin-bottom:6px;">
-                    <div>Partida: Prog <strong>${pStart}</strong> | Real <strong style="color:${rStart !== '--:--' ? '#4ade80' : '#94a3b8'}">${rStart}</strong></div>
-                    <div>Chegada: Prog <strong>${pEnd}</strong> | Real <strong style="color:${rEnd !== '--:--' ? '#4ade80' : '#94a3b8'}">${rEnd}</strong></div>
+                  <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text); background:var(--surface-2); padding:4px 6px; border-radius:4px; margin-bottom:6px; border:1px solid var(--border-subtle);">
+                    <div>Partida: Prog <strong>${pStart}</strong> | Real <strong style="color:${rStart !== '--:--' ? '#059669' : 'var(--text-muted)'}">${rStart}</strong></div>
+                    <div>Chegada: Prog <strong>${pEnd}</strong> | Real <strong style="color:${rEnd !== '--:--' ? '#059669' : 'var(--text-muted)'}">${rEnd}</strong></div>
                   </div>
-                  <button type="button" class="btn btn-outline btn-xs btn-open-trip-replay" data-start="${sStart}" data-end="${sEnd}" style="width:100%; font-size:11px; padding:5px 8px; font-weight:700; color:#38bdf8; border-color:rgba(56,189,248,0.4); cursor:pointer;">
+                  <button type="button" class="btn btn-outline btn-xs btn-open-trip-replay" data-start="${sStart}" data-end="${sEnd}" style="width:100%; font-size:11px; padding:5px 8px; font-weight:700; color:var(--primary); border-color:var(--border); cursor:pointer;">
                     ${isTerm ? `▶ Abrir Replay Desta Viagem (${sStart} → ${sEnd})` : `▶ Acompanhar Trajeto da Escala (${pStart} → ${pEnd})`}
                   </button>
                 </div>
@@ -494,17 +494,17 @@
             }).join('')}
           </div>
         ` : `
-          <div style="color:#94a3b8; font-size:11.5px; font-style:italic; display:flex; justify-content:space-between; align-items:center;">
+          <div style="color:var(--text-muted); font-size:11.5px; font-style:italic; display:flex; justify-content:space-between; align-items:center;">
             <span>Nenhuma viagem escalada para este veículo em ${escHtml(activeDate)}.</span>
-            <button type="button" class="btn btn-outline btn-xs btn-open-modal-upload-drawer" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">Subir Escala</button>
+            <button type="button" class="btn btn-outline btn-xs btn-open-modal-upload-drawer" style="color:var(--primary);border-color:var(--border);">Subir Escala</button>
           </div>
         `}
       </div>
 
       ${vehOrbital.length ? `
         <!-- AUDITORIA FICHA X ORBITAL X TOLERÂNCIA (AUTTRAN) -->
-        <div class="drawer-orbital-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid rgba(74,222,128,0.3);">
-          <div style="font-size:11px; font-weight:800; color:#4ade80; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+        <div class="drawer-orbital-box" style="margin-top:14px; padding:12px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);">
+          <div style="font-size:11px; font-weight:800; color:#059669; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
             <div style="display:flex; align-items:center; gap:6px;">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               FICHA x ORBITAL x TOLERÂNCIA (AUTTRAN):
@@ -513,15 +513,15 @@
           </div>
           <div style="display:flex; flex-direction:column; gap:6px; max-height:180px; overflow-y:auto;">
             ${vehOrbital.map(o => `
-              <div style="padding:6px 8px; border-radius:6px; background:rgba(30,41,59,0.7); border:1px solid rgba(255,255,255,0.06); font-size:11px;">
+              <div style="padding:6px 8px; border-radius:6px; background:var(--surface); border:1px solid var(--border); font-size:11px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <strong>${escHtml(o.data)} · ${escHtml(o.motorista)}</strong>
-                  <span style="color:#4ade80; font-weight:700;">${escHtml(o.status)}</span>
+                  <span style="color:#059669; font-weight:700;">${escHtml(o.status)}</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; color:#cbd5e1; margin-top:3px; font-size:10.5px;">
-                  <span>Ficha: <strong>${o.ficha}</strong></span>
-                  <span>Orbital: <strong style="color:#38bdf8;">${o.orbital}</strong></span>
-                  <span>Tolerância: <strong style="color:#facc15;">${o.tolerancia}</strong></span>
+                <div style="display:flex; justify-content:space-between; color:var(--text-muted); margin-top:3px; font-size:10.5px;">
+                  <span>Ficha: <strong style="color:var(--text);">${o.ficha}</strong></span>
+                  <span>Orbital: <strong style="color:var(--primary);">${o.orbital}</strong></span>
+                  <span>Tolerância: <strong style="color:#d97706;">${o.tolerancia}</strong></span>
                 </div>
               </div>
             `).join('')}
@@ -529,19 +529,19 @@
         </div>
       ` : ''}
 
-      <div class="drawer-msg-box" style="margin-top:14px; padding:12px; border-radius:12px; background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.28);">
-        <div style="font-size:11px; font-weight:700; color:#38bdf8; letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+      <div class="drawer-msg-box" style="margin-top:14px; padding:12px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);">
+        <div style="font-size:11px; font-weight:700; color:var(--primary); letter-spacing:0.4px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
           <div style="display:flex; align-items:center; gap:6px;">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             TRANSMISSÃO DIRETA AO VEÍCULO (AUTTRAN):
           </div>
-          <label style="display:flex; align-items:center; gap:6px; font-size:11px; color:#facc15; cursor:pointer; font-weight:700; background:rgba(234,179,8,0.18); padding:3px 8px; border-radius:6px; border:1px solid rgba(234,179,8,0.4); user-select:none;">
+          <label style="display:flex; align-items:center; gap:6px; font-size:11px; color:#d97706; cursor:pointer; font-weight:700; background:#fef3c7; padding:3px 8px; border-radius:6px; border:1px solid #fde68a; user-select:none;">
             <input type="checkbox" id="send-msg-alarme" checked style="accent-color:#eab308; cursor:pointer; width:14px; height:14px;" />
             🔔 Disparar com Apito (Alarme)
           </label>
         </div>
         <form id="send-msg-form" class="msg-form" style="display:flex; gap:8px;">
-          <input id="send-msg-input" type="text" placeholder="Digite a mensagem para o Carro ${escHtml(v.prefix)}..." required autocomplete="off" style="flex:1; padding:10px 12px; font-size:13px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(15,23,42,0.85); color:#fff;" />
+          <input id="send-msg-input" type="text" placeholder="Digite a mensagem para o Carro ${escHtml(v.prefix)}..." required autocomplete="off" style="flex:1; padding:10px 12px; font-size:13px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text);" />
           <button id="send-msg-btn" type="submit" class="btn btn-primary" style="padding:10px 18px; font-weight:700; white-space:nowrap; border-radius:8px; cursor:pointer;">
             <span>Enviar</span>
           </button>
