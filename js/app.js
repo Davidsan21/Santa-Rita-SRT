@@ -54,6 +54,7 @@
 
     if (tabName === 'mapa') {
       window.SRT_MAP.invalidate();
+      syncTripsWithMapSidebar(selectedReportDate);
       renderMapSidebar();
     } else if (tabName === 'frota') {
       renderFrotaView();
@@ -4359,6 +4360,14 @@
     renderHeaderMeta();
     syncTripsWithMapSidebar(selectedReportDate);
     renderMapSidebar();
+
+    // Consulta o Neon PostgreSQL Cloud imediatamente para qualquer usuário que acessar a tela
+    fetchDailyReportFromNeon(selectedReportDate);
+
+    // Sincronização periódica a cada 60s para manter todos os usuários atualizados com uploads recentes
+    setInterval(() => {
+      fetchDailyReportFromNeon(selectedReportDate);
+    }, 60000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
