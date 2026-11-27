@@ -2193,11 +2193,11 @@
               Carro ${escHtml(v.carro)} ${isSelected ? '📍' : ''}
             </button>
           </td>
-          <td><span style="font-size:11.5px;color:#cbd5e1;">${escHtml(v.modelo || 'VOLKSBUS 17.230')}</span></td>
-          <td><code style="font-size:11px;color:#94a3b8;">${escHtml(v.imei)}</code></td>
+          <td><span style="font-size:11.5px;color:var(--text);font-weight:600;">${escHtml(v.modelo || 'VOLKSBUS 17.230')}</span></td>
+          <td><code style="font-size:11px;color:var(--text-muted);font-weight:600;">${escHtml(v.imei)}</code></td>
           <td>
             <div style="display:flex;align-items:center;gap:6px;">
-              <input type="number" class="inp-row-speed" data-carro="${escHtml(v.carro)}" value="${maxSpd}" min="20" max="130" style="width:58px;padding:4px 6px;background:var(--surface-2);color:#fff;border:1px solid var(--border);border-radius:4px;font-weight:700;font-size:12px;" />
+              <input type="number" class="inp-row-speed" data-carro="${escHtml(v.carro)}" value="${maxSpd}" min="20" max="130" style="width:58px;padding:4px 6px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:4px;font-weight:700;font-size:12px;" />
               <button type="button" class="btn btn-outline btn-xs btn-save-row-speed" data-carro="${escHtml(v.carro)}" style="font-size:11px;padding:3px 7px;">Salvar</button>
             </div>
           </td>
@@ -2298,8 +2298,8 @@
         : '<span class="pill pill-info" style="font-size:10.5px;">CCO Manual</span>';
 
       const alarmBadge = msg.alarme == 1
-        ? '<span style="color:#facc15;font-weight:700;">🔔 Ativado</span>'
-        : '<span style="color:#94a3b8;">🔕 Desativado</span>';
+        ? '<span style="color:#d97706;font-weight:700;">🔔 Ativado</span>'
+        : '<span style="color:var(--text-muted);">🔕 Desativado</span>';
 
       const speedVal = msg.speed ? `${msg.speed} km/h (limite ${msg.max_speed || 90})` : '--';
 
@@ -2312,18 +2312,18 @@
 
       return `
         <tr>
-          <td><code style="font-size:11px;color:#94a3b8;">#${msg.id || '--'}</code></td>
-          <td><strong style="color:#38bdf8;font-size:12.5px;">Carro ${escHtml(msg.carro)}</strong></td>
-          <td><code style="font-size:10.5px;color:#94a3b8;">${escHtml(msg.imei || '--')}</code></td>
+          <td><code style="font-size:11px;color:var(--text-muted);font-weight:700;">#${msg.id || '--'}</code></td>
+          <td><strong style="color:var(--primary);font-size:12.5px;">Carro ${escHtml(msg.carro)}</strong></td>
+          <td><code style="font-size:10.5px;color:var(--text-muted);">${escHtml(msg.imei || '--')}</code></td>
           <td>
-            <div style="background:rgba(250,204,21,0.12);border-left:3px solid #facc15;padding:4px 8px;border-radius:0 4px 4px 0;font-size:12px;color:#fef08a;font-family:monospace;max-width:320px;word-break:break-word;">
+            <div style="background:rgba(245,158,11,0.12);border-left:3px solid #d97706;padding:4px 8px;border-radius:0 4px 4px 0;font-size:12px;color:#92400e;font-weight:600;font-family:monospace;max-width:320px;word-break:break-word;">
               ${escHtml(msg.msg)}
             </div>
           </td>
           <td>${alarmBadge}</td>
-          <td><span style="font-size:11px;color:#cbd5e1;">${speedVal}</span></td>
+          <td><span style="font-size:11px;color:var(--text);font-weight:500;">${speedVal}</span></td>
           <td>${typeBadge}</td>
-          <td><span style="font-size:11px;color:#cbd5e1;">${sentDateStr}</span></td>
+          <td><span style="font-size:11px;color:var(--text-muted);">${sentDateStr}</span></td>
           <td>${statusBadge}</td>
           <td style="text-align:right;">${actionBtn}</td>
         </tr>
