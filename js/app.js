@@ -2684,16 +2684,16 @@
 
   // ==================== INICIALIZAÇÃO ====================
   function init() {
-    // Tema Escuro (Dark Ops) Padrão
+    // Tema Claro (Light Mode) Padrão
     let savedTheme = localStorage.getItem('srt_theme');
-    if (!savedTheme || savedTheme === 'light') {
-      savedTheme = 'dark';
-      localStorage.setItem('srt_theme', 'dark');
+    if (!savedTheme || savedTheme === 'dark') {
+      savedTheme = 'light';
+      localStorage.setItem('srt_theme', 'light');
     }
     document.documentElement.setAttribute('data-theme', savedTheme);
     $('#btn-theme')?.addEventListener('click', () => {
-      const current = document.documentElement.getAttribute('data-theme') || 'dark';
-      const next = current === 'dark' ? 'light' : 'dark';
+      const current = document.documentElement.getAttribute('data-theme') || 'light';
+      const next = current === 'light' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('srt_theme', next);
     });
