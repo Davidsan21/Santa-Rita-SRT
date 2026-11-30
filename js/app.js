@@ -812,6 +812,12 @@
       });
     }
 
+    // Apenas gera a partir de baseTrips para a data de demonstração histórica (17/11/2026)
+    // Para as demais datas (como hoje), se não foi feito upload nem salvo no Neon, retorna vazio
+    if (dateStr !== '2026-11-17') {
+      return [];
+    }
+
     // Gerar a partir da escala oficial Cittati e veículos da frota
     const baseTrips = window.SRT_TRIPS_DATA || [];
     const allVeh = window.SRT_SIM.getVehicles() || [];
@@ -1313,9 +1319,10 @@
     } catch (e) {}
 
     isFetchingNeon = false;
-    // Se não encontrou no Neon mas temos dados locais, sincroniza automaticamente
-    const localItems = getDailyReportData(dateStr);
-    if (localItems && localItems.length > 0) {
+    // Sincroniza com Neon APENAS se houver relatório REAL salvo localmente pelo upload do usuário
+    const savedReports = getSavedDailyReports();
+    const localUploaded = savedReports[dateStr];
+    if (localUploaded && Array.isArray(localUploaded) && localUploaded.length > 0) {
       syncDailyReportToNeon(dateStr, false);
     }
   }

@@ -270,8 +270,8 @@ window.SRT_SIM = (function () {
 
   function step() {
     if (paused) return;
-    // Se estiver conectado em tempo real ao Auttran, nunca simula movimento fictício
-    if (liveState.apiConnected && liveState.liveCount > 0) return;
+    // Se estiver conectado em tempo real ao Auttran ou CCO ativo, NUNCA simula movimento fictício
+    if (liveState.apiConnected || (liveState.auttran && liveState.auttran.enabled) || liveState.liveCount > 0) return;
     tickCount += 1;
     const speedMax = window.SRT_DATA.getNum('VELOCIDADE_MAXIMA', 92);
 
@@ -533,33 +533,25 @@ window.SRT_SIM = (function () {
     if (pkt.soq !== undefined) v.soq = Number(pkt.soq);
     if (pkt.avl) v.avl = pkt.avl;
     if (pkt.pos) v.pos = pkt.pos;
-    if (pkt.cliente) {
-      v.cliente = pkt.cliente;
-    } else {
-      // Prioridade 1: Escala do dia importada/ativa para este veículo (upload PDF/XLS/Neon)
-      const dayTrips = (window.SRT_GET_ACTIVE_DAY_TRIPS ? window.SRT_GET_ACTIVE_DAY_TRIPS(v.prefix || v.carro) : null) || (v.scaleTrips || []);
-      const activeTrip =
-        (dayTrips || []).find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
-        (dayTrips || []).find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
-        (dayTrips && dayTrips.length > 0 ? dayTrips[0] : null);
+    // Prioridade 1: Escala do dia importada/ativa para este veículo (upload PDF/XLS/Neon)
+    const dayTrips = (window.SRT_GET_ACTIVE_DAY_TRIPS ? window.SRT_GET_ACTIVE_DAY_TRIPS(v.prefix || v.carro) : null) || (v.scaleTrips || []);
+    const activeTrip =
+      (dayTrips || []).find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
+      (dayTrips || []).find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
+      (dayTrips && dayTrips.length > 0 ? dayTrips[0] : null);
 
-      if (activeTrip && activeTrip.cliente) {
-        v.cliente = String(activeTrip.cliente).trim().toUpperCase();
-        if (activeTrip.linha || activeTrip.itinerario) v.linha = activeTrip.itinerario || activeTrip.linha;
-        if (activeTrip.motorista) v.driver = activeTrip.motorista;
-        v.hasScale = true;
-      } else {
-        // Prioridade 2: Fallback estático
-        const allTrips = window.SRT_TRIPS_DATA || [];
-        const scheduled = allTrips.find((t) => String(t.carro) === String(v.prefix || v.carro) && (t.status === 'Iniciada' || t.status === 'Programada'));
-        if (scheduled && scheduled.cliente) {
-          v.cliente = scheduled.cliente;
-          if (!v.linha) v.linha = scheduled.linha || '';
-          if (!v.driver) v.driver = scheduled.motorista || '';
-        } else if (pkt.cliente !== undefined) {
-          v.cliente = pkt.cliente;
-        }
-      }
+    if (activeTrip && activeTrip.cliente) {
+      v.cliente = String(activeTrip.cliente).trim().toUpperCase();
+      if (activeTrip.linha || activeTrip.itinerario) v.linha = activeTrip.itinerario || activeTrip.linha;
+      if (activeTrip.motorista) v.driver = activeTrip.motorista;
+      v.hasScale = true;
+    } else if (pkt.cliente && String(pkt.cliente).trim() && pkt.cliente !== '[sem viagem]') {
+      // Prioridade 2: Telemetria transmitida em tempo real pelo Auttran AVL (ex: HSV para 905)
+      v.cliente = String(pkt.cliente).trim().toUpperCase();
+      if (pkt.linha) v.linha = pkt.linha;
+      if (pkt.driver) v.driver = pkt.driver;
+    } else if (pkt.cliente !== undefined) {
+      v.cliente = pkt.cliente;
     }
     if (pkt.linha) v.linha = pkt.linha;
     if (pkt.tipo !== undefined && pkt.tipo && pkt.tipo !== '[sem viagem]') {
@@ -660,7 +652,8 @@ window.SRT_SIM = (function () {
         data.updates.forEach((u) => {
           if (applyLivePacket(u)) changed++;
         });
-        liveState.liveCount = data.updates.length;
+        liveState.liveCount = data.lastTotal || data.updates.length;
+        paused = true;
       }
       window.dispatchEvent(new CustomEvent('srt:sim-tick', { detail: { live: Boolean(data.ok), changed } }));
     } catch (e) {}
@@ -687,7 +680,8 @@ window.SRT_SIM = (function () {
       const data = await resp.json();
       liveState.apiConnected = true;
       liveState.activePorts = data.activePorts || [];
-      liveState.liveCount = data.liveCount || 0;
+      liveState.liveCount = data.liveCount || data.lastTotal || (Array.isArray(data.updates) ? data.updates.length : 0);
+      paused = true;
       liveState.lastSync = data.serverTime;
       if (data.auttran) liveState.auttran = data.auttran;
 
