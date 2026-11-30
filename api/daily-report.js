@@ -69,6 +69,21 @@ async function ensureTable(sql) {
   await sql`ALTER TABLE daily_reports ALTER COLUMN linha TYPE TEXT;`.catch(() => {});
   await sql`ALTER TABLE daily_reports ALTER COLUMN itinerario TYPE TEXT;`.catch(() => {});
   await sql`ALTER TABLE daily_reports ALTER COLUMN motorista TYPE TEXT;`.catch(() => {});
+
+  // Tabela para auditoria e histórico de arquivos importados
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_report_imports (
+      id SERIAL PRIMARY KEY,
+      report_date DATE NOT NULL,
+      file_name VARCHAR(255),
+      file_size INTEGER DEFAULT 0,
+      total_trips INTEGER DEFAULT 0,
+      imported_by VARCHAR(128) DEFAULT 'Sistema CCO',
+      source VARCHAR(64) DEFAULT 'Upload',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `.catch(() => {});
+  await sql`CREATE INDEX IF NOT EXISTS idx_daily_imports_date ON daily_report_imports(report_date);`.catch(() => {});
 }
 
 module.exports = async function handler(req, res) {
@@ -213,7 +228,11 @@ module.exports = async function handler(req, res) {
         const encerramentoProg = String(item.encerramentoProg || item.hProgFim || '');
         const encerramentoReal = String(item.encerramentoReal || item.hRealFim || '');
         const conformidade = String(item.conformidade || 'Pontual');
-        const tripId = String(item.tripId || item.trip_id || (typeof item.id === 'string' || typeof item.id === 'number' ? item.id : '')).trim();
+        let tripId = String(item.tripId || item.trip_id || (typeof item.id === 'string' || typeof item.id === 'number' ? item.id : '')).trim();
+        // Identificador único estável por viagem: se não houver tripId de sistema, compõe chave única
+        if (!tripId || tripId === '0') {
+          tripId = `TRIP_${carro}_${linha.replace(/\s+/g, '_')}_${hProgInicio.replace(':', '')}`;
+        }
         const rawJson = JSON.stringify(item);
 
         if (tripId && tripId !== '0') {
@@ -308,11 +327,22 @@ module.exports = async function handler(req, res) {
         await Promise.all(chunk.map((item) => saveItem(item).then(() => { savedCount++; })));
       }
 
+      // Registra o evento de importação no histórico
+      const targetDate = String(body?.date || rawItems[0]?.date || today).slice(0, 10);
+      const fileName = String(body?.fileName || body?.filename || 'importacao_viagens').slice(0, 255);
+      const fileSize = Number(body?.fileSize || 0);
+      await sql`
+        INSERT INTO daily_report_imports (report_date, file_name, file_size, total_trips, imported_by, source)
+        VALUES (${targetDate}::DATE, ${fileName}, ${fileSize}, ${savedCount}, 'CCO Santa Rita', 'Web Import')
+      `.catch(() => {});
+
       return res.status(200).json({
         ok: true,
         source: 'neon_postgresql',
         message: `${savedCount} viagens do relatório diário salvas no Neon PostgreSQL`,
-        savedCount
+        savedCount,
+        date: targetDate,
+        fileName
       });
     }
 

@@ -1247,7 +1247,161 @@
     showToast(`Relatório do dia ${dateStr} exportado com sucesso!`, 'success');
   }
 
-  async function syncDailyReportToNeon(dateStr, showToasts = true) {
+  function exportDailyReportPDF(dateStr) {
+    const allItems = getDailyReportData(dateStr);
+    if (!allItems.length) {
+      showToast('Nenhum dado para exportar em PDF nesta data.', 'warn');
+      return;
+    }
+
+    let filtered = allItems;
+    if (selectedReportClient !== 'TODOS') {
+      filtered = filtered.filter((i) => String(i.cliente).toUpperCase() === selectedReportClient);
+    }
+    if (reportSearchQuery) {
+      const q = reportSearchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (i) =>
+          String(i.carro).toLowerCase().includes(q) ||
+          String(i.motorista).toLowerCase().includes(q) ||
+          String(i.cliente).toLowerCase().includes(q) ||
+          String(i.linha).toLowerCase().includes(q)
+      );
+    }
+
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      // Fallback para impressão caso CDN jsPDF esteja temporariamente inacessível
+      window.print();
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({
+      orientation: 'landscape',
+      unit: 'pt',
+      format: 'a4'
+    });
+
+    const formattedDate = dateStr.split('-').reverse().join('/');
+    const totalViagens = filtered.length;
+    const terminadas = filtered.filter((i) => String(i.status).includes('Terminada') || String(i.status).includes('Concluída')).length;
+    const kmTotal = Math.round(filtered.reduce((acc, i) => acc + (Number(i.kmTotal || i.kmViagem || i.km) || 0), 0));
+
+    // Cabeçalho Principal do PDF
+    doc.setFillColor(2, 132, 199); // #0284c7 Primary SRT
+    doc.rect(0, 0, 842, 50, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(255, 255, 255);
+    doc.text('SANTA RITA TURISMO — RELATÓRIO OPERACIONAL DE VIAGENS DO DIA', 30, 31);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text(`Data da Operação: ${formattedDate}  |  Gerado em: ${new Date().toLocaleString('pt-BR')}  |  Fonte: Auttran / Neon DB`, 30, 43);
+
+    // Resumo de Indicadores
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Total de Viagens: ${totalViagens}   |   Concluídas: ${terminadas}   |   KM Total Acumulado: ${kmTotal} km   |   Cliente: ${selectedReportClient}`, 30, 68);
+
+    // Mapeamento das colunas da tabela operacional solicitadas
+    const head = [[
+      'Veículo',
+      'Motorista',
+      'Cliente / Linha',
+      'Saída Garagem (Prog / Real)',
+      'Chegada Ponto Inicial (Orbital / Tolerância)',
+      'Início Viagem (Prog / Real)',
+      'Chegada Ponto Final (Prog / Real)',
+      'Encerramento (Prog / Real)',
+      'KM',
+      'Status / Conformidade'
+    ]];
+
+    const body = filtered.map((item) => {
+      const gProg = item.garagemSaidaProg || '--:--';
+      const gReal = item.garagemSaidaReal || '--:--';
+      const chegadaOrb = item.chegadaInicialReal || item.pronto || '--:--';
+      const tol = item.toleranciaLimite || '10 min';
+      const hProgIni = item.hProgInicio || '--:--';
+      const hRealIni = item.hRealInicio || '--:--';
+      const hProgF = item.hProgFim || '--:--';
+      const hRealF = item.hRealFim || '--:--';
+      const encProg = item.encerramentoProg || '--:--';
+      const encReal = item.encerramentoReal || item.hFinal || '--:--';
+      const km = item.kmViagem || item.km || item.kmTotal || 0;
+      const status = item.status || 'Não Proc';
+      const conf = item.conformidade || 'Pontual';
+
+      return [
+        String(item.carro || ''),
+        String(item.motorista || 'Motorista Operacional'),
+        `[${item.cliente || 'SRT'}] ${item.linha || item.itinerario || ''}`,
+        `Prog: ${gProg}\nReal: ${gReal}`,
+        `Orbital: ${chegadaOrb}\nTol: ${tol}`,
+        `Prog: ${hProgIni}\nReal: ${hRealIni}`,
+        `Prog: ${hProgF}\nReal: ${hRealF}`,
+        `Prog: ${encProg}\nReal: ${encReal}`,
+        `${km} km`,
+        `${status}\n(${conf})`
+      ];
+    });
+
+    if (doc.autoTable) {
+      doc.autoTable({
+        head,
+        body,
+        startY: 78,
+        theme: 'grid',
+        styles: {
+          fontSize: 8,
+          cellPadding: 4,
+          textColor: [15, 23, 42],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.5,
+          valign: 'middle'
+        },
+        headStyles: {
+          fillColor: [30, 41, 59],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          halign: 'center',
+          fontSize: 8
+        },
+        alternateRowStyles: {
+          fillColor: [248, 250, 252]
+        },
+        columnStyles: {
+          0: { cellWidth: 50, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 100 },
+          2: { cellWidth: 120 },
+          3: { cellWidth: 80, halign: 'center' },
+          4: { cellWidth: 95, halign: 'center' },
+          5: { cellWidth: 80, halign: 'center' },
+          6: { cellWidth: 80, halign: 'center' },
+          7: { cellWidth: 75, halign: 'center' },
+          8: { cellWidth: 45, halign: 'center' },
+          9: { cellWidth: 70, halign: 'center' }
+        },
+        margin: { top: 60, bottom: 30, left: 24, right: 24 },
+        didDrawPage: (data) => {
+          const str = `Página ${doc.internal.getNumberOfPages()}`;
+          doc.setFontSize(8);
+          doc.setTextColor(148, 163, 184);
+          doc.text(str, 842 - 70, 580);
+          doc.text('SRT OpsMap — Santa Rita Turismo — Monitoramento CCO Auttran', 30, 580);
+        }
+      });
+
+      doc.save(`relatorio-viagens-srt-${dateStr}.pdf`);
+      showToast(`✓ Relatório em PDF gerado com sucesso (${filtered.length} viagens)!`, 'success');
+    } else {
+      window.print();
+    }
+  }
+
+  async function syncDailyReportToNeon(dateStr, showToasts = true, fileMeta = {}) {
     const badge = $('#relatorio-db-badge');
     if (badge) {
       badge.textContent = 'Salvando no Neon...';
@@ -1263,7 +1417,12 @@
       const res = await fetch('/api/daily-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: dateStr, items })
+        body: JSON.stringify({
+          date: dateStr,
+          items,
+          fileName: fileMeta.fileName || currentParsedFileName || 'viagens_operacao',
+          fileSize: fileMeta.fileSize || 0
+        })
       });
       const data = await res.json();
       if (data && data.ok) {
@@ -1330,10 +1489,12 @@
   // ==================== IMPORTAÇÃO E SINCRONIZAÇÃO DE VIAGEM DO DIA (PDF / XLS / XLSX / CSV) ====================
   let currentParsedTrips = [];
   let currentParsedFileName = '';
+  let currentParsedFileSize = 0;
 
   async function parseUploadedTripsFile(file, defaultDate) {
     const fileName = file.name.toLowerCase();
     currentParsedFileName = file.name;
+    currentParsedFileSize = file.size || 0;
 
     if (fileName.endsWith('.pdf')) {
       return await parsePdfTripsFile(file, defaultDate);
@@ -1915,14 +2076,31 @@
       const garagemSaidaProg = t.garagemSaidaProg || subtractMinutes(hProgSaida, transladoMin);
 
       let garagemSaidaReal = t.garagemSaidaReal || '--:--';
-      let chegadaInicialReal = t.chegadaInicialReal || t.pronto || subtractMinutes(hProgSaida, 15);
-      let toleranciaLimite = t.toleranciaLimite || t.tolerancia || addMinutes(chegadaInicialReal, 10);
+      let chegadaInicialReal = t.chegadaInicialReal || t.pronto || '--:--';
+      let toleranciaLimite = t.toleranciaLimite || t.tolerancia || (chegadaInicialReal !== '--:--' ? addMinutes(chegadaInicialReal, 10) : addMinutes(hProgSaida, 10));
       let hRealInicio = t.hRealInicio && t.hRealInicio !== '--:--' ? t.hRealInicio : '--:--';
       let hRealFim = t.hRealFim && t.hRealFim !== '--:--' ? t.hRealFim : '--:--';
       let encerramentoProg = t.encerramentoProg || addMinutes(hProgChegada, 25);
       let encerramentoReal = t.encerramentoReal || t.hFinal || '--:--';
       let status = t.status || 'Não Proc';
       let conformidade = t.conformidade || 'Programada';
+
+      // Cruzamento em tempo real com Auttran (se veículo estiver ativo hoje na telemetria GPS)
+      const isToday = targetDate === new Date().toISOString().slice(0, 10);
+      if (isToday && veh && veh.lat && veh.lng && !isVago) {
+        // Se o carro está em trânsito com ignição ligada
+        if (veh.ignicao && veh.speed > 5) {
+          if (status === 'Não Proc' || status === 'Programada') {
+            status = 'Iniciada';
+            conformidade = 'Em Trânsito';
+            if (hRealInicio === '--:--') hRealInicio = veh.avl ? veh.avl.slice(0, 5) : '07:00';
+          }
+        }
+        // Se a Auttran já possui odômetro ou motorista atualizado
+        if (veh.driver && (!t.motorista || t.motorista.includes('Cittati') || t.motorista.includes('Operacional'))) {
+          t.motorista = veh.driver;
+        }
+      }
 
       const isExplicitTerminada = status === 'Terminada' || status === 'Finalizada' || status.includes('Concluída');
       const isExplicitIniciada = status === 'Iniciada' || status.includes('Trânsito');
@@ -1955,9 +2133,12 @@
       const kmTotal = Math.round((kmGaragem + kmViagem) * 10) / 10;
       const motoristaFinal = isVago ? 'Veículo Vago (Sem escala)' : (t.motorista || veh.driver || 'Motorista Operacional');
 
+      // Chave única estável por viagem para prevenir duplicidade no Neon
+      const stableTripId = String(t.tripId || t.id || `TRIP_${carroStr}_${String(t.linha || 'LINHA').replace(/\s+/g, '_')}_${String(hProgSaida).replace(':', '')}`);
+
       return {
-        id: t.id || t.tripId || (2000 + idx),
-        tripId: String(t.tripId || t.id || (2000 + idx)),
+        id: stableTripId,
+        tripId: stableTripId,
         date: targetDate,
         carro: isVago ? '[VAGO]' : carroStr,
         placa: veh.placa || t.placa || 'BRA2E19',
@@ -2731,6 +2912,9 @@
     $('#btn-relatorio-export-csv')?.addEventListener('click', () => {
       exportDailyReportCSV(selectedReportDate);
     });
+    $('#btn-relatorio-pdf')?.addEventListener('click', () => {
+      exportDailyReportPDF(selectedReportDate);
+    });
     $('#btn-relatorio-print')?.addEventListener('click', () => {
       window.print();
     });
@@ -2926,7 +3110,14 @@
         syncTripsWithMapSidebar(targetDate);
 
         // Sincroniza e grava no Neon PostgreSQL Cloud
-        await syncDailyReportToNeon(targetDate, true);
+        await syncDailyReportToNeon(targetDate, true, {
+          fileName: currentParsedFileName || 'viagens_operacao',
+          fileSize: currentParsedFileSize || 0
+        });
+
+        // Recarrega do banco Neon para garantir que o que está na tela veio 100% da persistência permanente
+        await fetchDailyReportFromNeon(targetDate);
+        renderDailyReportView(false);
 
         closeUploadTripsModal();
         showToast(`✓ ${finalTrips.length} viagens da data ${targetDate} sincronizadas com Auttran e salvas no Neon!`, 'success');
