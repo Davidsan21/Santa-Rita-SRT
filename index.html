@@ -27,7 +27,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css?v=52" />
+  <link rel="stylesheet" href="css/styles.css?v=53" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -68,12 +68,12 @@
       });
     };
   </script>
-  <script src="js/params-data.js?v=52" defer></script>
-  <script src="js/kml-routes-data.js?v=52" defer></script>
-  <script src="js/trips-data.js?v=52" defer></script>
-  <script src="js/fleet-sim.js?v=52" defer></script>
-  <script src="js/map-view.js?v=52" defer></script>
-  <script src="js/app.js?v=52" defer></script>
+  <script src="js/params-data.js?v=53" defer></script>
+  <script src="js/kml-routes-data.js?v=53" defer></script>
+  <script src="js/trips-data.js?v=53" defer></script>
+  <script src="js/fleet-sim.js?v=53" defer></script>
+  <script src="js/map-view.js?v=53" defer></script>
+  <script src="js/app.js?v=53" defer></script>
 </head>
 
 <body>
@@ -703,6 +703,44 @@
                   </tr>
                 </thead>
                 <tbody id="ficha-orbital-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- CADASTRO OFICIAL DE MOTORISTAS (AUTTRAN / NEON DB) -->
+          <div class="panel-card" style="margin-top:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
+                  <span>🪪 Cadastro Oficial de Motoristas (Auttran / Neon DB)</span>
+                </h3>
+                <p class="muted" style="margin:4px 0 0; font-size:12px;">
+                  Lista oficial de motoristas e cartões UID/RFID sincronizada no Neon PostgreSQL e disponível no autocompletar do Mapa e Relatórios.
+                </p>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="search" id="drivers-search-input" placeholder="Buscar código, nome, CPF, UID..." style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;min-width:220px;" />
+                <button id="btn-new-driver" class="btn btn-primary btn-xs" type="button">+ Novo Motorista</button>
+                <span id="drivers-count-badge" class="pill pill-ok">0 motoristas</span>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Nome</th>
+                    <th>Apelido</th>
+                    <th>CPF</th>
+                    <th>Documento / Obs</th>
+                    <th>UID (Atual)</th>
+                    <th>ID do Cartão</th>
+                    <th>Operadora</th>
+                    <th style="text-align:center;">Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="drivers-tbody"></tbody>
               </table>
             </div>
           </div>
@@ -1455,7 +1493,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
             <label for="edit-trip-motorista" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Motorista</label>
-            <input id="edit-trip-motorista" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+            <input id="edit-trip-motorista" type="text" list="srt-drivers-datalist" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
           </div>
           <div>
             <label for="edit-trip-linha" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Linha *</label>
@@ -1544,6 +1582,68 @@
     </div>
   </div>
 
+  <!-- MODAL DE CADASTRO / EDIÇÃO DE MOTORISTA (NEON DB) -->
+  <div id="modal-edit-driver" class="author-modal hidden" style="z-index: 100005;">
+    <div class="author-modal-card" style="max-width: 560px; width: 95%; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);">
+      <div class="author-modal-header">
+        <div style="width:40px;height:40px;border-radius:10px;background:rgba(2,132,199,0.12);color:#0284c7;display:flex;align-items:center;justify-content:center;font-size:18px;">🪪</div>
+        <div style="flex:1;">
+          <h3 id="edit-driver-title" style="margin:0;font-size:16px;color:var(--text);">Editar Cadastro de Motorista</h3>
+          <span class="muted" style="font-size:12px;">Dados salvos na tabela <code>drivers</code> do Neon PostgreSQL</span>
+        </div>
+        <button id="btn-close-modal-edit-driver" type="button" class="icon-btn">&times;</button>
+      </div>
+      <form id="form-edit-driver" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:grid;grid-template-columns:110px 1fr;gap:10px;">
+          <div>
+            <label for="edit-driver-codigo" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Código *</label>
+            <input id="edit-driver-codigo" type="text" required style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:700;" />
+          </div>
+          <div>
+            <label for="edit-driver-nome" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Nome Completo *</label>
+            <input id="edit-driver-nome" type="text" required style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="edit-driver-apelido" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Apelido</label>
+            <input id="edit-driver-apelido" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+          <div>
+            <label for="edit-driver-cpf" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">CPF</label>
+            <input id="edit-driver-cpf" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="edit-driver-uid" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">UID (Atual)</label>
+            <input id="edit-driver-uid" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+          <div>
+            <label for="edit-driver-cartao" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">ID do Cartão</label>
+            <input id="edit-driver-cartao" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="edit-driver-obs" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Documento / Obs</label>
+            <input id="edit-driver-obs" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+          <div>
+            <label for="edit-driver-operadora" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Operadora / Empregador</label>
+            <input id="edit-driver-operadora" type="text" value="Santa Rita" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button id="btn-save-edit-driver" type="submit" class="btn btn-primary" style="flex:2;padding:10px;font-weight:700;">Salvar Motorista no Neon</button>
+          <button id="btn-delete-edit-driver" type="button" class="btn btn-outline" style="color:#dc2626;border-color:#fca5a5;">Excluir</button>
+          <button id="btn-cancel-edit-driver" type="button" class="btn btn-outline" style="flex:1;">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <datalist id="srt-drivers-datalist"></datalist>
   <div id="toast-host"></div>
 </body>
 

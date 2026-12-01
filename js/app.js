@@ -535,7 +535,7 @@
         <div style="display:flex;gap:8px;align-items:flex-end;">
           <div style="flex:1;">
             <label for="drawer-edit-motorista" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Motorista</label>
-            <input id="drawer-edit-motorista" type="text" value="${escHtml(ov && ov.motorista ? ov.motorista : (v.driver || v.motorista || ''))}" placeholder="Nome do motorista" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+            <input id="drawer-edit-motorista" type="text" list="srt-drivers-datalist" value="${escHtml(ov && ov.motorista ? ov.motorista : (v.driver || v.motorista || ''))}" placeholder="Nome do motorista" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
           </div>
           <button id="drawer-save-override-btn" type="button" class="btn btn-primary btn-xs" style="padding:7px 12px;font-weight:700;white-space:nowrap;">Salvar no Neon</button>
           <button id="drawer-clear-override-btn" type="button" class="btn btn-outline btn-xs" style="padding:7px 10px;white-space:nowrap;" title="Voltar a seguir automaticamente a escala e a Auttran">Automático</button>
@@ -919,6 +919,121 @@
         `)
         .join('');
     }
+
+    renderDriversTable();
+  }
+
+  // ==================== CADASTRO OFICIAL DE MOTORISTAS (NEON DB) ====================
+  const DRIVERS_STORAGE_KEY = 'srt_drivers_catalog_v1';
+  let driversCache = null;
+  let driversSearchQuery = '';
+
+  function getDriversList() {
+    if (driversCache) return driversCache;
+    try {
+      const raw = localStorage.getItem(DRIVERS_STORAGE_KEY);
+      if (raw) {
+        driversCache = JSON.parse(raw);
+        return driversCache;
+      }
+    } catch (e) {}
+    driversCache = [];
+    return driversCache;
+  }
+
+  function setDriversList(list) {
+    driversCache = Array.isArray(list) ? list : [];
+    try {
+      localStorage.setItem(DRIVERS_STORAGE_KEY, JSON.stringify(driversCache));
+    } catch (e) {}
+    populateDriversDatalist();
+  }
+
+  function populateDriversDatalist() {
+    const dl = $('#srt-drivers-datalist');
+    if (!dl) return;
+    const list = getDriversList();
+    dl.innerHTML = list
+      .map((d) => `<option value="${escHtml(d.nome)}">${escHtml(d.codigo ? `Cód. ${d.codigo}` : '')}${d.apelido && d.apelido !== d.nome ? ` · ${escHtml(d.apelido)}` : ''}</option>`)
+      .join('');
+  }
+
+  function renderDriversTable() {
+    const tbody = $('#drivers-tbody');
+    const badge = $('#drivers-count-badge');
+    const all = getDriversList();
+    if (badge) badge.textContent = `${all.length} motoristas`;
+    if (!tbody) return;
+
+    const q = driversSearchQuery.toLowerCase();
+    const filtered = q
+      ? all.filter((d) =>
+          String(d.codigo || '').toLowerCase().includes(q) ||
+          String(d.nome || '').toLowerCase().includes(q) ||
+          String(d.apelido || '').toLowerCase().includes(q) ||
+          String(d.cpf || '').toLowerCase().includes(q) ||
+          String(d.uid_atual || '').toLowerCase().includes(q) ||
+          String(d.id_cartao || '').toLowerCase().includes(q)
+        )
+      : all;
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:18px;">Nenhum motorista encontrado.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((d) => `
+        <tr>
+          <td class="mono"><strong>${escHtml(d.codigo)}</strong></td>
+          <td><strong>${escHtml(d.nome)}</strong></td>
+          <td>${escHtml(d.apelido || d.nome)}</td>
+          <td class="mono">${escHtml(d.cpf || '—')}</td>
+          <td style="font-size:11.5px;">${escHtml(d.documento_obs || '—')}</td>
+          <td class="mono">${escHtml(d.uid_atual || '—')}</td>
+          <td class="mono">${escHtml(d.id_cartao || '—')}</td>
+          <td>${escHtml(d.operadora || 'Santa Rita')}</td>
+          <td style="text-align:center;">
+            <button type="button" class="btn btn-outline btn-xs btn-edit-driver" data-codigo="${escHtml(String(d.codigo))}">✏️ Editar</button>
+          </td>
+        </tr>
+      `)
+      .join('');
+
+    tbody.querySelectorAll('.btn-edit-driver').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cod = btn.dataset.codigo;
+        const drv = all.find((x) => String(x.codigo) === String(cod));
+        if (drv) openEditDriverModal(drv, false);
+      });
+    });
+  }
+
+  function openEditDriverModal(driver, isNew = false) {
+    const modal = $('#modal-edit-driver');
+    if (!modal) return;
+    const d = driver || {};
+    const titleEl = $('#edit-driver-title');
+    const delBtn = $('#btn-delete-edit-driver');
+    const codInput = $('#edit-driver-codigo');
+    if (titleEl) titleEl.textContent = isNew ? 'Novo Motorista' : `Editar Motorista · Cód. ${d.codigo || ''}`;
+    if (delBtn) delBtn.style.display = isNew ? 'none' : 'inline-flex';
+    if (codInput) codInput.readOnly = !isNew;
+
+    $('#edit-driver-codigo').value = d.codigo || '';
+    $('#edit-driver-nome').value = d.nome || '';
+    $('#edit-driver-apelido').value = d.apelido || '';
+    $('#edit-driver-cpf').value = d.cpf || '';
+    $('#edit-driver-uid').value = d.uid_atual || '';
+    $('#edit-driver-cartao').value = d.id_cartao || '';
+    $('#edit-driver-obs').value = d.documento_obs || '';
+    $('#edit-driver-operadora').value = d.operadora || 'Santa Rita';
+    modal.classList.remove('hidden');
+  }
+
+  function closeEditDriverModal() {
+    const modal = $('#modal-edit-driver');
+    if (modal) modal.classList.add('hidden');
   }
 
   // ==================== VIEW: RELATÓRIO DIÁRIO (GARAGEM -> INÍCIO -> FINAL) & REPLAY ====================
@@ -1707,6 +1822,10 @@
         const data = await res.json();
         if (data && data.ok && data.vehicleOverrides && typeof data.vehicleOverrides === 'object') {
           setVehicleOverrides(data.vehicleOverrides);
+        }
+        if (data && data.ok && Array.isArray(data.drivers)) {
+          setDriversList(data.drivers);
+          renderDriversTable();
         }
         if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
           saveDailyReportData(dateStr, data.items);
@@ -3331,6 +3450,89 @@
         showToast(`Viagem do Carro ${carro} removida do Neon.`, 'info');
       } catch (err) {
         showToast(`Erro ao excluir viagem: ${err.message}`, 'danger');
+      }
+    });
+
+    // ==================== CADASTRO DE MOTORISTAS (NEON DB) ====================
+    populateDriversDatalist();
+    $('#drivers-search-input')?.addEventListener('input', (e) => {
+      driversSearchQuery = e.target.value.trim();
+      renderDriversTable();
+    });
+    $('#btn-new-driver')?.addEventListener('click', () => openEditDriverModal({}, true));
+    $('#btn-close-modal-edit-driver')?.addEventListener('click', closeEditDriverModal);
+    $('#btn-cancel-edit-driver')?.addEventListener('click', closeEditDriverModal);
+
+    $('#form-edit-driver')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = $('#btn-save-edit-driver');
+      const driver = {
+        codigo: $('#edit-driver-codigo').value.trim(),
+        nome: $('#edit-driver-nome').value.trim(),
+        apelido: $('#edit-driver-apelido').value.trim(),
+        cpf: $('#edit-driver-cpf').value.trim(),
+        uid_atual: $('#edit-driver-uid').value.trim(),
+        id_cartao: $('#edit-driver-cartao').value.trim(),
+        documento_obs: $('#edit-driver-obs').value.trim(),
+        operadora: $('#edit-driver-operadora').value.trim() || 'Santa Rita',
+        empregador: $('#edit-driver-operadora').value.trim() || 'Santa Rita',
+        habilitado: 1,
+        avisa: 30,
+        pin: '0'
+      };
+      if (!driver.codigo || !driver.nome) {
+        showToast('Informe Código e Nome do motorista.', 'warn');
+        return;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Salvando...';
+      }
+      try {
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save_driver', driver })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data?.error || 'Falha ao salvar motorista');
+
+        const curr = getDriversList().filter((d) => String(d.codigo) !== driver.codigo);
+        curr.push(driver);
+        curr.sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+        setDriversList(curr);
+        renderDriversTable();
+        closeEditDriverModal();
+        showToast(`✓ Motorista ${driver.nome} (Cód. ${driver.codigo}) salvo no Neon!`, 'success');
+      } catch (err) {
+        showToast(`Erro ao salvar motorista: ${err.message}`, 'danger');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Salvar Motorista no Neon';
+        }
+      }
+    });
+
+    $('#btn-delete-edit-driver')?.addEventListener('click', async () => {
+      const codigo = $('#edit-driver-codigo').value.trim();
+      const nome = $('#edit-driver-nome').value.trim();
+      if (!codigo) return;
+      if (!window.confirm(`Excluir o motorista ${nome} (Código ${codigo}) do cadastro?`)) return;
+      try {
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_driver', codigo })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data?.error || 'Erro ao excluir');
+        setDriversList(getDriversList().filter((d) => String(d.codigo) !== codigo));
+        renderDriversTable();
+        closeEditDriverModal();
+        showToast(`Motorista ${nome} removido do cadastro.`, 'info');
+      } catch (err) {
+        showToast(`Erro ao excluir motorista: ${err.message}`, 'danger');
       }
     });
 

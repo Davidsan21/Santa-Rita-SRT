@@ -96,6 +96,26 @@ async function ensureTable(sql) {
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
   `.catch(() => {});
+
+  // Tabela oficial de Cadastro de Motoristas (Cittati / Auttran)
+  await sql`
+    CREATE TABLE IF NOT EXISTS drivers (
+      codigo VARCHAR(32) PRIMARY KEY,
+      nome TEXT NOT NULL,
+      apelido TEXT DEFAULT '',
+      cpf VARCHAR(32) DEFAULT '',
+      rg VARCHAR(32) DEFAULT '',
+      documento_obs TEXT DEFAULT '',
+      habilitado INTEGER DEFAULT 1,
+      avisa INTEGER DEFAULT 30,
+      uid_atual VARCHAR(64) DEFAULT '',
+      id_cartao VARCHAR(64) DEFAULT '',
+      pin VARCHAR(32) DEFAULT '0',
+      operadora VARCHAR(128) DEFAULT 'Santa Rita',
+      empregador VARCHAR(128) DEFAULT 'Santa Rita',
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `.catch(() => {});
 }
 
 module.exports = async function handler(req, res) {
@@ -117,6 +137,20 @@ module.exports = async function handler(req, res) {
 
     // ==================== GET: Consultar Relatório por Data ====================
     if (req.method === 'GET') {
+      if (String(req.query?.type || '').trim() === 'drivers') {
+        const driverRows = await sql`
+          SELECT codigo, nome, apelido, cpf, rg, documento_obs, habilitado, avisa, uid_atual, id_cartao, pin, operadora, empregador, updated_at
+          FROM drivers
+          ORDER BY nome ASC;
+        `.catch(() => []);
+        return res.status(200).json({
+          ok: true,
+          source: 'neon_postgresql',
+          total: driverRows.length,
+          drivers: driverRows
+        });
+      }
+
       const today = new Date().toISOString().slice(0, 10);
       const dateParam = String(req.query?.date || req.query?.startDate || today).trim();
       const carroParam = req.query?.carro ? String(req.query.carro).trim() : null;
@@ -195,13 +229,20 @@ module.exports = async function handler(req, res) {
         };
       });
 
+      const driverRows = await sql`
+        SELECT codigo, nome, apelido, cpf, rg, documento_obs, habilitado, avisa, uid_atual, id_cartao, pin, operadora, empregador, updated_at
+        FROM drivers
+        ORDER BY nome ASC;
+      `.catch(() => []);
+
       return res.status(200).json({
         ok: true,
         source: 'neon_postgresql',
         date: dateParam,
         total: items.length,
         items,
-        vehicleOverrides
+        vehicleOverrides,
+        drivers: driverRows
       });
     }
 
@@ -259,6 +300,68 @@ module.exports = async function handler(req, res) {
         }
         await sql`DELETE FROM daily_reports WHERE report_date = ${reportDate}::DATE AND trip_id = ${tripId};`;
         return res.status(200).json({ ok: true, deleted: true, date: reportDate, tripId });
+      }
+
+      // Ação 3: Cadastrar / Atualizar Motoristas (lote ou individual)
+      if (action === 'upsert_drivers' || action === 'save_driver') {
+        const list = Array.isArray(body?.drivers) ? body.drivers : (body?.driver ? [body.driver] : [body]);
+        const valid = list.filter((d) => d && String(d.codigo || '').trim() && String(d.nome || '').trim());
+        if (!valid.length) {
+          return res.status(400).json({ ok: false, error: 'Código e Nome do motorista obrigatórios' });
+        }
+        let upserted = 0;
+        for (const d of valid) {
+          const codigo = String(d.codigo).trim();
+          const nome = String(d.nome).trim();
+          const apelido = String(d.apelido || nome).trim();
+          const cpf = String(d.cpf || '').trim();
+          const rg = String(d.rg || '').trim();
+          const documentoObs = String(d.documento_obs || d.documentoObs || '').trim();
+          const habilitado = Number(d.habilitado ?? 1);
+          const avisa = Number(d.avisa ?? 30);
+          const uidAtual = String(d.uid_atual || d.uid || '').trim();
+          const idCartao = String(d.id_cartao || d.idCartao || '').trim();
+          const pin = String(d.pin ?? '0').trim();
+          const operadora = String(d.operadora || 'Santa Rita').trim();
+          const empregador = String(d.empregador || 'Santa Rita').trim();
+
+          await sql`
+            INSERT INTO drivers (
+              codigo, nome, apelido, cpf, rg, documento_obs, habilitado, avisa,
+              uid_atual, id_cartao, pin, operadora, empregador, updated_at
+            ) VALUES (
+              ${codigo}, ${nome}, ${apelido}, ${cpf}, ${rg}, ${documentoObs}, ${habilitado}, ${avisa},
+              ${uidAtual}, ${idCartao}, ${pin}, ${operadora}, ${empregador}, NOW()
+            )
+            ON CONFLICT (codigo)
+            DO UPDATE SET
+              nome = EXCLUDED.nome,
+              apelido = EXCLUDED.apelido,
+              cpf = EXCLUDED.cpf,
+              rg = EXCLUDED.rg,
+              documento_obs = EXCLUDED.documento_obs,
+              habilitado = EXCLUDED.habilitado,
+              avisa = EXCLUDED.avisa,
+              uid_atual = EXCLUDED.uid_atual,
+              id_cartao = EXCLUDED.id_cartao,
+              pin = EXCLUDED.pin,
+              operadora = EXCLUDED.operadora,
+              empregador = EXCLUDED.empregador,
+              updated_at = NOW();
+          `;
+          upserted++;
+        }
+        return res.status(200).json({ ok: true, source: 'neon_postgresql', savedCount: upserted });
+      }
+
+      // Ação 4: Excluir motorista por código
+      if (action === 'delete_driver') {
+        const codigo = String(body?.codigo || '').trim();
+        if (!codigo) {
+          return res.status(400).json({ ok: false, error: 'Código obrigatório para exclusão' });
+        }
+        await sql`DELETE FROM drivers WHERE codigo = ${codigo};`;
+        return res.status(200).json({ ok: true, deleted: true, codigo });
       }
 
       const isSingleEdit = action === 'update_trip';
