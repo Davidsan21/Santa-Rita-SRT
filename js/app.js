@@ -179,9 +179,77 @@
     });
   }
 
+  const VEHICLE_OVERRIDES_STORAGE_KEY = 'srt_vehicle_overrides_v1';
+  let vehicleOverridesCache = null;
+
+  function getVehicleOverrides() {
+    if (vehicleOverridesCache) return vehicleOverridesCache;
+    try {
+      const raw = localStorage.getItem(VEHICLE_OVERRIDES_STORAGE_KEY);
+      if (raw) {
+        vehicleOverridesCache = JSON.parse(raw);
+        return vehicleOverridesCache;
+      }
+    } catch (e) {}
+    vehicleOverridesCache = {};
+    return vehicleOverridesCache;
+  }
+
+  function setVehicleOverrides(mapObj) {
+    vehicleOverridesCache = mapObj && typeof mapObj === 'object' ? { ...mapObj } : {};
+    try {
+      localStorage.setItem(VEHICLE_OVERRIDES_STORAGE_KEY, JSON.stringify(vehicleOverridesCache));
+    } catch (e) {}
+  }
+
+  window.SRT_GET_VEHICLE_OVERRIDE = function(carro) {
+    if (!carro) return null;
+    const map = getVehicleOverrides();
+    return map[String(carro).trim()] || null;
+  };
+
+  async function saveVehicleOverrideToNeon(carro, { cliente = '', linha = '', motorista = '', clear = false } = {}) {
+    const pref = String(carro || '').trim();
+    if (!pref) return { ok: false, error: 'Prefixo inválido' };
+
+    const overrides = { ...getVehicleOverrides() };
+    if (clear || (!cliente && !linha && !motorista)) {
+      delete overrides[pref];
+    } else {
+      overrides[pref] = {
+        carro: pref,
+        cliente: String(cliente || '').trim().toUpperCase(),
+        linha: String(linha || '').trim(),
+        motorista: String(motorista || '').trim(),
+        updatedAt: new Date().toISOString()
+      };
+    }
+    setVehicleOverrides(overrides);
+
+    try {
+      const res = await fetch('/api/daily-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_override',
+          carro: pref,
+          cliente: String(cliente || '').trim().toUpperCase(),
+          linha: String(linha || '').trim(),
+          motorista: String(motorista || '').trim(),
+          clear
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      return data && data.ok ? data : { ok: false, error: data?.error || 'Erro ao salvar no Neon' };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Falha de rede' };
+    }
+  }
+
   function syncTripsWithMapSidebar(targetDate) {
     const dateStr = targetDate || selectedReportDate || new Date().toISOString().slice(0, 10);
     const dayTrips = getDailyReportData(dateStr) || [];
+    const overrides = getVehicleOverrides();
 
     // 1. Atualiza os contadores de clientes no topo da barra lateral do mapa
     let hsvCount = 0;
@@ -210,27 +278,41 @@
     const elTerm = $('#legend-count-term');
     if (elTerm) elTerm.textContent = `TERMACO (${termCount || 17} rotas)`;
 
-    // 2. Cruza cada veículo da frota com a escala importada do dia
+    // 2. Cruza cada veículo da frota com edição manual (Prioridade 0) e escala importada do dia
     if (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') {
       const vehicles = window.SRT_SIM.getVehicles();
       vehicles.forEach((v) => {
         const pref = String(v.prefix || v.carro).trim();
         const carTrips = dayTrips.filter((t) => String(t.carro).trim() === pref);
+        const ov = overrides[pref];
 
-        if (carTrips.length > 0) {
-          const activeTrip =
-            carTrips.find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
-            carTrips.find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
-            carTrips[0];
+        v.scaleTrips = carTrips;
+        v.hasScale = carTrips.length > 0;
 
-          if (activeTrip && activeTrip.cliente) {
-            v.cliente = String(activeTrip.cliente).trim().toUpperCase();
-            v.linha = activeTrip.itinerario || activeTrip.linha || v.linha;
-            v.motorista = activeTrip.motorista || v.driver;
-            v.driver = activeTrip.motorista || v.driver;
-            v.inTrip = activeTrip.status === 'Iniciada' || String(activeTrip.status).includes('Trânsito') || v.ignOn;
-            v.hasScale = true;
-            v.scaleTrips = carTrips;
+        if (ov && (ov.cliente || ov.linha || ov.motorista)) {
+          v.cliente = ov.cliente === 'NONE' ? '' : String(ov.cliente || '').trim().toUpperCase();
+          if (ov.linha) v.linha = ov.linha;
+          if (ov.motorista) {
+            v.motorista = ov.motorista;
+            v.driver = ov.motorista;
+          }
+          v.manualOverride = true;
+          v.inTrip = Boolean(v.cliente) || v.ignOn;
+        } else {
+          v.manualOverride = false;
+          if (carTrips.length > 0) {
+            const activeTrip =
+              carTrips.find((t) => t.status === 'Iniciada' || String(t.status).includes('Trânsito')) ||
+              carTrips.find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
+              carTrips[0];
+
+            if (activeTrip && activeTrip.cliente) {
+              v.cliente = String(activeTrip.cliente).trim().toUpperCase();
+              v.linha = activeTrip.itinerario || activeTrip.linha || v.linha;
+              v.motorista = activeTrip.motorista || v.driver;
+              v.driver = activeTrip.motorista || v.driver;
+              v.inTrip = activeTrip.status === 'Iniciada' || String(activeTrip.status).includes('Trânsito') || v.ignOn;
+            }
           }
         }
       });
@@ -401,16 +483,62 @@
     const vehTrips = vehDailyTrips.length > 0 ? vehDailyTrips : (window.SRT_TRIPS_DATA || []).filter((t) => String(t.carro) === String(v.prefix || v.carro));
     const vehOrbital = (window.SRT_GET_FICHA_ORBITAL ? window.SRT_GET_FICHA_ORBITAL(v.prefix || v.carro) : []) || [];
 
+    const ov = window.SRT_GET_VEHICLE_OVERRIDE ? window.SRT_GET_VEHICLE_OVERRIDE(v.prefix || v.carro) : null;
+    const hasOv = Boolean(ov && (ov.cliente || ov.linha || ov.motorista));
+    const currentCliVal = ov && ov.cliente ? ov.cliente : (v.cliente || '');
+    const knownCliOptions = ['MUN', 'HSV', 'MIN', 'OI', 'TERM', 'NONE'];
+    const customCliOpt =
+      currentCliVal && !knownCliOptions.includes(currentCliVal.toUpperCase())
+        ? `<option value="${escHtml(currentCliVal.toUpperCase())}" selected>${escHtml(currentCliVal.toUpperCase())}</option>`
+        : '';
+
     drawer.innerHTML = `
       <div class="drawer-header">
         <div>
           <h3>Carro ${escHtml(v.prefix)} <small class="muted">(idveic ${v.idveic} · Chapa ${escHtml(v.chapa)})</small></h3>
-          <span class="muted">${escHtml(v.operadora)} · ${v.cliente ? `Cliente ${escHtml(v.cliente)}${v.linha ? ` · ${escHtml(v.linha)}` : ''} (${escHtml(v.tipo)} ${escHtml(v.tempo)})` : escHtml(v.tipo)}</span>
+          <span id="drawer-header-sub" class="muted">${escHtml(v.operadora)} · ${v.cliente ? `Cliente ${escHtml(v.cliente)}${v.linha ? ` · ${escHtml(v.linha)}` : ''} (${escHtml(v.tipo)} ${escHtml(v.tempo)})` : escHtml(v.tipo)}</span>
           <div id="drawer-street-name" class="muted" style="font-size:11.5px;margin-top:3px;">Localizando via atual...</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <a href="${svUrl}" target="_blank" rel="noopener" class="btn btn-outline btn-xs">Street View</a>
           <button id="drawer-close" class="icon-btn" title="Fechar">&times;</button>
+        </div>
+      </div>
+
+      <!-- EDIÇÃO RÁPIDA DE ETIQUETA / CLIENTE / LINHA NO MAPA (NEON DB) -->
+      <div class="drawer-override-box" style="margin:0 0 12px; padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:800;color:var(--primary);letter-spacing:0.3px;">✏️ ETIQUETA &amp; OPERAÇÃO NO MAPA (EDITÁVEL)</span>
+          <span id="drawer-override-badge" class="pill ${hasOv ? 'pill-warn' : 'pill-muted'}" style="font-size:10px;padding:1px 7px;">
+            ${hasOv ? 'Editado Manualmente' : 'Automático (Escala/Auttran)'}
+          </span>
+        </div>
+        <div style="display:grid;grid-template-columns:135px 1fr;gap:8px;margin-bottom:8px;">
+          <div>
+            <label for="drawer-edit-cliente" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Cliente (Etiqueta)</label>
+            <select id="drawer-edit-cliente" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;">
+              <option value="">-- Selecione --</option>
+              <option value="MUN" ${currentCliVal.toUpperCase() === 'MUN' ? 'selected' : ''}>MUN (Mundial)</option>
+              <option value="HSV" ${currentCliVal.toUpperCase() === 'HSV' ? 'selected' : ''}>HSV</option>
+              <option value="MIN" ${currentCliVal.toUpperCase() === 'MIN' || currentCliVal.toUpperCase() === 'MINEBEA' ? 'selected' : ''}>MIN (Minebea)</option>
+              <option value="OI" ${currentCliVal.toUpperCase() === 'OI' ? 'selected' : ''}>OI</option>
+              <option value="TERM" ${currentCliVal.toUpperCase() === 'TERM' || currentCliVal.toUpperCase() === 'TERMACO' ? 'selected' : ''}>TERM (Termaco)</option>
+              <option value="NONE" ${currentCliVal.toUpperCase() === 'NONE' ? 'selected' : ''}>Sem etiqueta</option>
+              ${customCliOpt}
+            </select>
+          </div>
+          <div>
+            <label for="drawer-edit-linha" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Linha / Rota</label>
+            <input id="drawer-edit-linha" type="text" value="${escHtml(ov && ov.linha ? ov.linha : (v.linha || ''))}" placeholder="Ex: CARMELA - MATRIZ" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:flex-end;">
+          <div style="flex:1;">
+            <label for="drawer-edit-motorista" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Motorista</label>
+            <input id="drawer-edit-motorista" type="text" value="${escHtml(ov && ov.motorista ? ov.motorista : (v.driver || v.motorista || ''))}" placeholder="Nome do motorista" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <button id="drawer-save-override-btn" type="button" class="btn btn-primary btn-xs" style="padding:7px 12px;font-weight:700;white-space:nowrap;">Salvar no Neon</button>
+          <button id="drawer-clear-override-btn" type="button" class="btn btn-outline btn-xs" style="padding:7px 10px;white-space:nowrap;" title="Voltar a seguir automaticamente a escala e a Auttran">Automático</button>
         </div>
       </div>
       <div class="drawer-grid">
@@ -569,6 +697,50 @@
       drawer.dataset.currentVehicleId = '';
       drawer.classList.add('hidden');
       renderMapSidebar();
+    });
+
+    $('#drawer-save-override-btn')?.addEventListener('click', async () => {
+      const btn = $('#drawer-save-override-btn');
+      const clienteVal = ($('#drawer-edit-cliente')?.value || '').trim().toUpperCase();
+      const linhaVal = ($('#drawer-edit-linha')?.value || '').trim();
+      const motoristaVal = ($('#drawer-edit-motorista')?.value || '').trim();
+      if (!clienteVal && !linhaVal && !motoristaVal) {
+        showToast('Selecione um Cliente ou preencha Linha/Motorista antes de salvar.', 'warn');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+      const resp = await saveVehicleOverrideToNeon(v.prefix || v.carro, {
+        cliente: clienteVal,
+        linha: linhaVal,
+        motorista: motoristaVal,
+        clear: false
+      });
+
+      syncTripsWithMapSidebar(selectedReportDate);
+      drawer.dataset.currentVehicleId = '';
+      renderVehicleDrawer(v);
+
+      if (resp && resp.ok) {
+        showToast(`✓ Etiqueta do Carro ${v.prefix} atualizada e salva no Neon (${clienteVal === 'NONE' ? 'Sem etiqueta' : clienteVal || linhaVal})!`, 'success');
+      } else {
+        showToast(`Etiqueta aplicada localmente (Neon: ${resp?.error || 'erro'})`, 'warn');
+      }
+    });
+
+    $('#drawer-clear-override-btn')?.addEventListener('click', async () => {
+      const btn = $('#drawer-clear-override-btn');
+      btn.disabled = true;
+      btn.textContent = '...';
+      await saveVehicleOverrideToNeon(v.prefix || v.carro, { clear: true });
+
+      // Recarrega os valores automáticos da escala / Auttran
+      v.manualOverride = false;
+      syncTripsWithMapSidebar(selectedReportDate);
+      drawer.dataset.currentVehicleId = '';
+      renderVehicleDrawer(v);
+      showToast(`✓ Carro ${v.prefix} restaurado para modo automático (Escala/Auttran).`, 'info');
     });
 
     $('#send-msg-form')?.addEventListener('submit', async (e) => {
@@ -796,7 +968,7 @@
     if (savedReports[dateStr] && Array.isArray(savedReports[dateStr]) && savedReports[dateStr].length > 0) {
       return savedReports[dateStr].map(item => {
         const isExplicitNaoProc = item.status === 'Não Proc' || item.status === 'Programada' || (!item.hRealInicio || item.hRealInicio === '--:--');
-        if (isExplicitNaoProc && item.status !== 'Terminada' && item.status !== 'Iniciada') {
+        if (isExplicitNaoProc && item.status !== 'Terminada' && item.status !== 'Iniciada' && item.status !== 'Cancelada') {
           return {
             ...item,
             status: 'Não Proc',
@@ -975,9 +1147,18 @@
 
     // KPIs do Dia
     const totalViagens = allItems.length;
-    const concluidas = allItems.filter((i) => i.status.includes('Concluída')).length;
-    const emTransito = allItems.filter((i) => i.status.includes('Trânsito') || i.status.includes('Inicial')).length;
-    const aguardando = allItems.filter((i) => i.status.includes('Garagem') || i.status.includes('Aguardando')).length;
+    const concluidas = allItems.filter((i) => {
+      const s = String(i.status || '');
+      return s === 'Terminada' || s === 'Finalizada' || s.includes('Concluída');
+    }).length;
+    const emTransito = allItems.filter((i) => {
+      const s = String(i.status || '');
+      return s === 'Iniciada' || s.includes('Trânsito') || s.includes('Inicial');
+    }).length;
+    const aguardando = allItems.filter((i) => {
+      const s = String(i.status || '');
+      return s === 'Não Proc' || s === 'Programada' || s.includes('Garagem') || s.includes('Aguardando') || s === 'Cancelada';
+    }).length;
     const kmTotalDia = Math.round(allItems.reduce((acc, i) => acc + (Number(i.kmTotal) || 0), 0));
 
     const kpiGrid = $('#relatorio-kpis');
@@ -1119,21 +1300,38 @@
                 </div>
               </td>
               <td style="text-align:center;">
-                <button class="btn btn-primary btn-xs btn-open-report-replay"
-                  data-carro="${escHtml(item.carro)}"
-                  data-date="${escHtml(item.date)}"
-                  data-start="${escHtml(item.garagemSaidaReal || item.garagemSaidaProg)}"
-                  data-end="${escHtml(item.hRealFim !== '--:--' && item.hRealFim !== 'Em Trânsito' ? item.hRealFim : item.hProgFim)}"
-                  title="Acompanhar Rastreamento e Replay Real do Trajeto no Mapa"
-                  style="background:#0284c7;border-color:#38bdf8;font-weight:700;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;box-shadow:0 2px 6px rgba(2,132,199,0.35);">
-                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                  <span>Ver Trajeto</span>
-                </button>
+                <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;">
+                  <button class="btn btn-outline btn-xs btn-edit-report-trip"
+                    data-trip-id="${escHtml(String(item.tripId || item.id))}"
+                    title="Editar viagem e salvar no Neon DB"
+                    style="font-weight:700;display:inline-flex;align-items:center;gap:4px;padding:5px 9px;">
+                    <span>✏️ Editar</span>
+                  </button>
+                  <button class="btn btn-primary btn-xs btn-open-report-replay"
+                    data-carro="${escHtml(item.carro)}"
+                    data-date="${escHtml(item.date)}"
+                    data-start="${escHtml(item.garagemSaidaReal || item.garagemSaidaProg)}"
+                    data-end="${escHtml(item.hRealFim !== '--:--' && item.hRealFim !== 'Em Trânsito' ? item.hRealFim : item.hProgFim)}"
+                    title="Acompanhar Rastreamento e Replay Real do Trajeto no Mapa"
+                    style="background:#0284c7;border-color:#38bdf8;font-weight:700;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;box-shadow:0 2px 6px rgba(2,132,199,0.35);">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    <span>Ver Trajeto</span>
+                  </button>
+                </div>
               </td>
             </tr>
           `;
           })
           .join('');
+
+        // Listeners nos botões de Editar Viagem
+        tbody.querySelectorAll('.btn-edit-report-trip').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tid = btn.dataset.tripId;
+            const found = filtered.find((i) => String(i.tripId || i.id) === String(tid));
+            if (found) openEditTripModal(found, false);
+          });
+        });
 
         // Listeners nos botões de Replay
         tbody.querySelectorAll('.btn-open-report-replay').forEach((btn) => {
@@ -1147,6 +1345,52 @@
         });
       }
     }
+  }
+
+  function openEditTripModal(trip, isNew = false) {
+    const modal = $('#modal-edit-trip');
+    if (!modal) return;
+    const dateStr = (trip && trip.date) || selectedReportDate || new Date().toISOString().slice(0, 10);
+    const titleEl = $('#edit-trip-modal-title');
+    const subEl = $('#edit-trip-modal-subtitle');
+    const delBtn = $('#btn-delete-edit-trip');
+    if (titleEl) titleEl.textContent = isNew ? 'Nova Viagem no Relatório Diário' : `Editar Viagem · Carro ${trip?.carro || ''}`;
+    if (subEl) subEl.textContent = `Data: ${dateStr.split('-').reverse().join('/')} · Alterações salvas permanentemente no Neon PostgreSQL`;
+    if (delBtn) delBtn.style.display = isNew ? 'none' : 'inline-flex';
+
+    const t = trip || {};
+    $('#edit-trip-id').value = isNew ? `MANUAL_${Date.now()}` : String(t.tripId || t.id || '');
+    $('#edit-trip-date').value = dateStr;
+    $('#edit-trip-carro').value = t.carro || '';
+    $('#edit-trip-cliente').value = t.cliente || 'MUN';
+    $('#edit-trip-status').value = ['Terminada', 'Iniciada', 'Não Proc', 'Cancelada'].includes(t.status) ? t.status : 'Terminada';
+    $('#edit-trip-sentido').value = (t.sentido || t.itinerario || 'Ida').toLowerCase().includes('volt') ? 'Volta' : 'Ida';
+    $('#edit-trip-motorista').value = t.motorista || '';
+    $('#edit-trip-linha').value = t.linha || '';
+    $('#edit-trip-ponto-inicial').value = t.pontoInicial || '';
+    $('#edit-trip-ponto-final').value = t.pontoFinal || '';
+    $('#edit-trip-gar-prog').value = t.garagemSaidaProg || '';
+    $('#edit-trip-gar-real').value = t.garagemSaidaReal || '';
+    $('#edit-trip-chegada-orb').value = t.chegadaInicialReal || t.pronto || '';
+    $('#edit-trip-tolerancia').value = t.toleranciaLimite || '';
+    $('#edit-trip-ini-prog').value = t.hProgInicio || '06:00';
+    $('#edit-trip-ini-real').value = t.hRealInicio || '--:--';
+    $('#edit-trip-fim-prog').value = t.hProgFim || '07:30';
+    $('#edit-trip-fim-real').value = t.hRealFim || '--:--';
+    $('#edit-trip-enc-prog').value = t.encerramentoProg || '';
+    $('#edit-trip-enc-real').value = t.encerramentoReal || t.hFinal || '';
+    $('#edit-trip-km').value = t.kmViagem ?? t.km ?? 20;
+    $('#edit-trip-conformidade').value = t.conformidade || 'Conforme · No Prazo';
+    $('#edit-trip-obs').value = t.obs || '';
+    const mapCheck = $('#edit-trip-update-map-tag');
+    if (mapCheck) mapCheck.checked = false;
+
+    modal.classList.remove('hidden');
+  }
+
+  function closeEditTripModal() {
+    const modal = $('#modal-edit-trip');
+    if (modal) modal.classList.add('hidden');
   }
 
   function openReplayFromDailyReport(carroPrefix, dateStr, startTime, endTime) {
@@ -1461,6 +1705,9 @@
       const res = await fetch(`/api/daily-report?date=${encodeURIComponent(dateStr)}`);
       if (res.ok) {
         const data = await res.json();
+        if (data && data.ok && data.vehicleOverrides && typeof data.vehicleOverrides === 'object') {
+          setVehicleOverrides(data.vehicleOverrides);
+        }
         if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
           saveDailyReportData(dateStr, data.items);
           if (badge) {
@@ -1469,6 +1716,15 @@
           }
           if (selectedReportDate === dateStr) {
             renderDailyReportView(false);
+          }
+          syncTripsWithMapSidebar(dateStr);
+          isFetchingNeon = false;
+          return;
+        }
+        if (data && data.ok) {
+          if (badge) {
+            badge.textContent = 'Neon Cloud (0 viagens nesta data)';
+            badge.className = 'pill pill-muted';
           }
           syncTripsWithMapSidebar(dateStr);
           isFetchingNeon = false;
@@ -2920,6 +3176,162 @@
     });
     $('#btn-relatorio-sync-db')?.addEventListener('click', () => {
       syncDailyReportToNeon(selectedReportDate, true);
+    });
+    $('#btn-relatorio-new-trip')?.addEventListener('click', () => {
+      openEditTripModal({ date: selectedReportDate }, true);
+    });
+    $('#btn-close-modal-edit-trip')?.addEventListener('click', closeEditTripModal);
+    $('#btn-cancel-edit-trip')?.addEventListener('click', closeEditTripModal);
+
+    $('#form-edit-trip')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = $('#btn-save-edit-trip');
+      const tripId = $('#edit-trip-id').value.trim();
+      const dateStr = $('#edit-trip-date').value.trim() || selectedReportDate;
+      const carro = $('#edit-trip-carro').value.trim();
+      const cliente = $('#edit-trip-cliente').value.trim().toUpperCase();
+      const status = $('#edit-trip-status').value;
+      const sentido = $('#edit-trip-sentido').value;
+      const motorista = $('#edit-trip-motorista').value.trim();
+      const linha = $('#edit-trip-linha').value.trim();
+      const pontoInicial = $('#edit-trip-ponto-inicial').value.trim();
+      const pontoFinal = $('#edit-trip-ponto-final').value.trim();
+      const garagemSaidaProg = $('#edit-trip-gar-prog').value.trim();
+      const garagemSaidaReal = $('#edit-trip-gar-real').value.trim() || '--:--';
+      const chegadaInicialReal = $('#edit-trip-chegada-orb').value.trim() || '--:--';
+      const toleranciaLimite = $('#edit-trip-tolerancia').value.trim();
+      const hProgInicio = $('#edit-trip-ini-prog').value.trim() || '06:00';
+      const hRealInicio = $('#edit-trip-ini-real').value.trim() || '--:--';
+      const hProgFim = $('#edit-trip-fim-prog').value.trim() || '07:30';
+      const hRealFim = $('#edit-trip-fim-real').value.trim() || '--:--';
+      const encerramentoProg = $('#edit-trip-enc-prog').value.trim() || hProgFim;
+      const encerramentoReal = $('#edit-trip-enc-real').value.trim() || hRealFim;
+      const kmViagem = Number($('#edit-trip-km').value || 0);
+      const conformidade = $('#edit-trip-conformidade').value.trim() || 'Conforme · No Prazo';
+      const obs = $('#edit-trip-obs').value.trim();
+      const updateVehicleTag = Boolean($('#edit-trip-update-map-tag')?.checked);
+
+      if (!carro || !linha) {
+        showToast('Informe pelo menos o Veículo e a Linha.', 'warn');
+        return;
+      }
+
+      const currentItems = getDailyReportData(dateStr);
+      const existing = currentItems.find((i) => String(i.tripId || i.id) === tripId) || {};
+      const kmGaragem = Number(existing.kmGaragem ?? 7.5);
+      const updatedTrip = {
+        ...existing,
+        id: tripId,
+        tripId,
+        date: dateStr,
+        carro,
+        cliente,
+        status,
+        itinerario: sentido,
+        sentido,
+        motorista: motorista || 'Motorista Operacional',
+        linha,
+        pontoInicial: pontoInicial || 'Ponto Inicial',
+        pontoFinal: pontoFinal || `${cliente} Destino`,
+        garagemNome: existing.garagemNome || 'Garagem SRT Cumbica (Dutra)',
+        garagemSaidaProg: garagemSaidaProg || subtractMinutes(hProgInicio, 30),
+        garagemSaidaReal,
+        chegadaInicialReal,
+        pronto: chegadaInicialReal,
+        toleranciaLimite: toleranciaLimite || addMinutes(hProgInicio, 10),
+        hProgInicio,
+        hRealInicio,
+        hProgFim,
+        hRealFim,
+        encerramentoProg,
+        encerramentoReal,
+        hFinal: encerramentoReal,
+        kmGaragem,
+        kmViagem,
+        km: kmViagem,
+        kmTotal: Math.round((kmGaragem + kmViagem) * 10) / 10,
+        tempoViagem: existing.tempoViagem || '01:30:00',
+        tempoTotal: existing.tempoTotal || '01:30:00',
+        conformidade,
+        obs
+      };
+
+      const nextList = currentItems.some((i) => String(i.tripId || i.id) === tripId)
+        ? currentItems.map((i) => (String(i.tripId || i.id) === tripId ? updatedTrip : i))
+        : [...currentItems, updatedTrip];
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Salvando no Neon...';
+      }
+
+      try {
+        saveDailyReportData(dateStr, nextList);
+        if (updateVehicleTag) {
+          const ovMap = { ...getVehicleOverrides() };
+          ovMap[carro] = { carro, cliente, linha, motorista, updatedAt: new Date().toISOString() };
+          setVehicleOverrides(ovMap);
+        }
+
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'update_trip',
+            date: dateStr,
+            trip: updatedTrip,
+            updateVehicleTag
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data?.error || 'Falha ao salvar no Neon');
+        }
+
+        await fetchDailyReportFromNeon(dateStr);
+        renderDailyReportView(false);
+        syncTripsWithMapSidebar(dateStr);
+        closeEditTripModal();
+        showToast(`✓ Viagem do Carro ${carro} salva no Neon PostgreSQL!`, 'success');
+      } catch (err) {
+        renderDailyReportView(false);
+        syncTripsWithMapSidebar(dateStr);
+        showToast(`Erro ao salvar no Neon: ${err.message}`, 'danger');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Salvar Alterações no Neon';
+        }
+      }
+    });
+
+    $('#btn-delete-edit-trip')?.addEventListener('click', async () => {
+      const tripId = $('#edit-trip-id').value.trim();
+      const dateStr = $('#edit-trip-date').value.trim() || selectedReportDate;
+      const carro = $('#edit-trip-carro').value.trim();
+      if (!tripId) return;
+      if (!window.confirm(`Deseja remover esta viagem do Carro ${carro} em ${dateStr.split('-').reverse().join('/')}?`)) {
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_trip', date: dateStr, tripId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data?.error || 'Erro ao excluir');
+
+        const nextList = getDailyReportData(dateStr).filter((i) => String(i.tripId || i.id) !== tripId);
+        saveDailyReportData(dateStr, nextList);
+        renderDailyReportView(false);
+        syncTripsWithMapSidebar(dateStr);
+        closeEditTripModal();
+        showToast(`Viagem do Carro ${carro} removida do Neon.`, 'info');
+      } catch (err) {
+        showToast(`Erro ao excluir viagem: ${err.message}`, 'danger');
+      }
     });
 
     // ==================== UPLOAD E IMPORTAÇÃO DE VIAGEM DO DIA (PDF / XLS / XLSX) ====================

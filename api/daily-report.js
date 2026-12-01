@@ -84,6 +84,18 @@ async function ensureTable(sql) {
     );
   `.catch(() => {});
   await sql`CREATE INDEX IF NOT EXISTS idx_daily_imports_date ON daily_report_imports(report_date);`.catch(() => {});
+
+  // Tabela para etiquetas/cliente/linha editados manualmente no Mapa (persistente entre usuários)
+  await sql`
+    CREATE TABLE IF NOT EXISTS vehicle_overrides (
+      carro VARCHAR(32) PRIMARY KEY,
+      cliente VARCHAR(64) DEFAULT '',
+      linha TEXT DEFAULT '',
+      motorista TEXT DEFAULT '',
+      updated_by VARCHAR(128) DEFAULT 'CCO',
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `.catch(() => {});
 }
 
 module.exports = async function handler(req, res) {
@@ -161,26 +173,102 @@ module.exports = async function handler(req, res) {
         encerramentoReal: r.encerramento_real || r.h_real_fim,
         hFinal: r.encerramento_real || r.h_real_fim,
         conformidade: r.conformidade || 'Pontual',
+        obs: (r.raw_json && r.raw_json.obs) || '',
         updatedAt: r.updated_at
       }));
+
+      const overrideRows = await sql`
+        SELECT carro, cliente, linha, motorista, updated_by, updated_at
+        FROM vehicle_overrides
+        ORDER BY carro ASC;
+      `.catch(() => []);
+
+      const vehicleOverrides = {};
+      (overrideRows || []).forEach((ov) => {
+        vehicleOverrides[String(ov.carro).trim()] = {
+          carro: String(ov.carro).trim(),
+          cliente: ov.cliente || '',
+          linha: ov.linha || '',
+          motorista: ov.motorista || '',
+          updatedBy: ov.updated_by || 'CCO',
+          updatedAt: ov.updated_at
+        };
+      });
 
       return res.status(200).json({
         ok: true,
         source: 'neon_postgresql',
         date: dateParam,
         total: items.length,
-        items
+        items,
+        vehicleOverrides
       });
     }
 
-    // ==================== POST: Salvar / Upsert Relatório Diário ====================
+    // ==================== POST: Salvar / Upsert Relatório Diário ou Edições ====================
     if (req.method === 'POST') {
       let body = req.body;
       if (typeof body === 'string') {
         try { body = JSON.parse(body); } catch { body = {}; }
       }
 
-      const rawItems = Array.isArray(body?.items) ? body.items : (body ? [body] : []);
+      const action = String(body?.action || '').trim();
+
+      // Ação 1: Salvar ou limpar etiqueta/cliente/linha editada no Mapa (vehicle_overrides)
+      if (action === 'save_override') {
+        const carro = String(body?.carro || '').trim();
+        if (!carro) {
+          return res.status(400).json({ ok: false, error: 'Prefixo do veículo (carro) obrigatório' });
+        }
+        const clear = body?.clear === true;
+        const cliente = String(body?.cliente || '').trim().toUpperCase();
+        const linha = String(body?.linha || '').trim();
+        const motorista = String(body?.motorista || '').trim();
+        const updatedBy = String(body?.updatedBy || 'CCO').trim();
+
+        if (clear || (!cliente && !linha && !motorista)) {
+          await sql`DELETE FROM vehicle_overrides WHERE carro = ${carro};`;
+          return res.status(200).json({ ok: true, cleared: true, carro, source: 'neon_postgresql' });
+        }
+
+        await sql`
+          INSERT INTO vehicle_overrides (carro, cliente, linha, motorista, updated_by, updated_at)
+          VALUES (${carro}, ${cliente}, ${linha}, ${motorista}, ${updatedBy}, NOW())
+          ON CONFLICT (carro)
+          DO UPDATE SET
+            cliente = EXCLUDED.cliente,
+            linha = EXCLUDED.linha,
+            motorista = EXCLUDED.motorista,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = NOW();
+        `;
+
+        return res.status(200).json({
+          ok: true,
+          source: 'neon_postgresql',
+          override: { carro, cliente, linha, motorista, updatedBy }
+        });
+      }
+
+      // Ação 2: Excluir uma viagem específica do relatório diário
+      if (action === 'delete_trip') {
+        const reportDate = String(body?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        const tripId = String(body?.tripId || body?.id || '').trim();
+        if (!tripId) {
+          return res.status(400).json({ ok: false, error: 'tripId obrigatório para exclusão' });
+        }
+        await sql`DELETE FROM daily_reports WHERE report_date = ${reportDate}::DATE AND trip_id = ${tripId};`;
+        return res.status(200).json({ ok: true, deleted: true, date: reportDate, tripId });
+      }
+
+      const isSingleEdit = action === 'update_trip';
+      const rawItems = Array.isArray(body?.items)
+        ? body.items
+        : body?.trip
+        ? [body.trip]
+        : body
+        ? [body]
+        : [];
       if (!rawItems.length) {
         return res.status(400).json({ ok: false, error: 'Nenhum item de relatório fornecido para gravação' });
       }
@@ -327,19 +415,45 @@ module.exports = async function handler(req, res) {
         await Promise.all(chunk.map((item) => saveItem(item).then(() => { savedCount++; })));
       }
 
-      // Registra o evento de importação no histórico
+      // Registra o evento de importação no histórico apenas em uploads em lote (não em edição individual)
       const targetDate = String(body?.date || rawItems[0]?.date || today).slice(0, 10);
       const fileName = String(body?.fileName || body?.filename || 'importacao_viagens').slice(0, 255);
       const fileSize = Number(body?.fileSize || 0);
-      await sql`
-        INSERT INTO daily_report_imports (report_date, file_name, file_size, total_trips, imported_by, source)
-        VALUES (${targetDate}::DATE, ${fileName}, ${fileSize}, ${savedCount}, 'CCO Santa Rita', 'Web Import')
-      `.catch(() => {});
+      if (!isSingleEdit && !body?.skipImportLog) {
+        await sql`
+          INSERT INTO daily_report_imports (report_date, file_name, file_size, total_trips, imported_by, source)
+          VALUES (${targetDate}::DATE, ${fileName}, ${fileSize}, ${savedCount}, 'CCO Santa Rita', 'Web Import')
+        `.catch(() => {});
+      }
+
+      // Opcionalmente atualiza também a etiqueta do carro no mapa ao editar uma viagem
+      if (isSingleEdit && body?.updateVehicleTag && rawItems[0]?.carro) {
+        const t = rawItems[0];
+        const ovCarro = String(t.carro).trim();
+        const ovCliente = String(t.cliente || '').trim().toUpperCase();
+        const ovLinha = String(t.linha || t.itinerario || '').trim();
+        const ovMotorista = String(t.motorista || '').trim();
+        if (ovCarro && ovCarro !== '[VAGO]') {
+          await sql`
+            INSERT INTO vehicle_overrides (carro, cliente, linha, motorista, updated_by, updated_at)
+            VALUES (${ovCarro}, ${ovCliente}, ${ovLinha}, ${ovMotorista}, 'Edição Relatório', NOW())
+            ON CONFLICT (carro)
+            DO UPDATE SET
+              cliente = EXCLUDED.cliente,
+              linha = EXCLUDED.linha,
+              motorista = EXCLUDED.motorista,
+              updated_by = EXCLUDED.updated_by,
+              updated_at = NOW();
+          `.catch(() => {});
+        }
+      }
 
       return res.status(200).json({
         ok: true,
         source: 'neon_postgresql',
-        message: `${savedCount} viagens do relatório diário salvas no Neon PostgreSQL`,
+        message: isSingleEdit
+          ? 'Viagem atualizada no Neon PostgreSQL'
+          : `${savedCount} viagens do relatório diário salvas no Neon PostgreSQL`,
         savedCount,
         date: targetDate,
         fileName

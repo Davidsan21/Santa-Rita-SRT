@@ -533,6 +533,8 @@ window.SRT_SIM = (function () {
     if (pkt.soq !== undefined) v.soq = Number(pkt.soq);
     if (pkt.avl) v.avl = pkt.avl;
     if (pkt.pos) v.pos = pkt.pos;
+    // Prioridade 0: Etiqueta/Cliente editado manualmente pelo operador (Neon DB vehicle_overrides)
+    const manualOv = window.SRT_GET_VEHICLE_OVERRIDE ? window.SRT_GET_VEHICLE_OVERRIDE(v.prefix || v.carro) : null;
     // Prioridade 1: Escala do dia importada/ativa para este veículo (upload PDF/XLS/Neon)
     const dayTrips = (window.SRT_GET_ACTIVE_DAY_TRIPS ? window.SRT_GET_ACTIVE_DAY_TRIPS(v.prefix || v.carro) : null) || (v.scaleTrips || []);
     const activeTrip =
@@ -540,20 +542,32 @@ window.SRT_SIM = (function () {
       (dayTrips || []).find((t) => t.status !== 'Terminada' && !String(t.status).includes('Concluída') && t.status !== 'Cancelada') ||
       (dayTrips && dayTrips.length > 0 ? dayTrips[0] : null);
 
-    if (activeTrip && activeTrip.cliente) {
+    if (manualOv && (manualOv.cliente || manualOv.linha || manualOv.motorista)) {
+      v.cliente = manualOv.cliente === 'NONE' ? '' : String(manualOv.cliente || '').trim().toUpperCase();
+      if (manualOv.linha) v.linha = manualOv.linha;
+      if (manualOv.motorista) {
+        v.driver = manualOv.motorista;
+        v.motorista = manualOv.motorista;
+      }
+      v.manualOverride = true;
+    } else if (activeTrip && activeTrip.cliente) {
+      v.manualOverride = false;
       v.cliente = String(activeTrip.cliente).trim().toUpperCase();
       if (activeTrip.linha || activeTrip.itinerario) v.linha = activeTrip.itinerario || activeTrip.linha;
       if (activeTrip.motorista) v.driver = activeTrip.motorista;
       v.hasScale = true;
     } else if (pkt.cliente && String(pkt.cliente).trim() && pkt.cliente !== '[sem viagem]') {
       // Prioridade 2: Telemetria transmitida em tempo real pelo Auttran AVL (ex: HSV para 905)
+      v.manualOverride = false;
       v.cliente = String(pkt.cliente).trim().toUpperCase();
       if (pkt.linha) v.linha = pkt.linha;
       if (pkt.driver) v.driver = pkt.driver;
-    } else if (pkt.cliente !== undefined) {
-      v.cliente = pkt.cliente;
+    } else {
+      v.manualOverride = false;
+      if (pkt.cliente !== undefined) v.cliente = pkt.cliente;
+      if (pkt.linha) v.linha = pkt.linha;
+      if (pkt.driver) v.driver = pkt.driver;
     }
-    if (pkt.linha) v.linha = pkt.linha;
     if (pkt.tipo !== undefined && pkt.tipo && pkt.tipo !== '[sem viagem]') {
       v.tipo = pkt.tipo;
       v.inTrip = true;
@@ -565,7 +579,6 @@ window.SRT_SIM = (function () {
     }
     if (pkt.passageiros !== undefined) v.passageiros = Number(pkt.passageiros);
     if (pkt.capac !== undefined && Number(pkt.capac) > 0) v.capac = Number(pkt.capac);
-    if (pkt.driver) v.driver = pkt.driver;
     if (pkt.tstamp) v.tstamp = pkt.tstamp;
 
     v.liveSource = pkt.source || 'Tempo Real';

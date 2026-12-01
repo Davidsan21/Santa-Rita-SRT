@@ -27,7 +27,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css?v=51" />
+  <link rel="stylesheet" href="css/styles.css?v=52" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -68,12 +68,12 @@
       });
     };
   </script>
-  <script src="js/params-data.js?v=51" defer></script>
-  <script src="js/kml-routes-data.js?v=51" defer></script>
-  <script src="js/trips-data.js?v=51" defer></script>
-  <script src="js/fleet-sim.js?v=51" defer></script>
-  <script src="js/map-view.js?v=51" defer></script>
-  <script src="js/app.js?v=51" defer></script>
+  <script src="js/params-data.js?v=52" defer></script>
+  <script src="js/kml-routes-data.js?v=52" defer></script>
+  <script src="js/trips-data.js?v=52" defer></script>
+  <script src="js/fleet-sim.js?v=52" defer></script>
+  <script src="js/map-view.js?v=52" defer></script>
+  <script src="js/app.js?v=52" defer></script>
 </head>
 
 <body>
@@ -917,6 +917,7 @@
                 <span>Subir PDF / XLS</span>
                 <input type="file" id="input-upload-trips-direct" accept=".pdf,.xls,.xlsx,.csv,.txt" style="display:none;" />
               </label>
+              <button id="btn-relatorio-new-trip" class="btn btn-outline btn-xs" type="button" title="Adicionar nova viagem manualmente na data selecionada">+ Nova Viagem</button>
               <button id="btn-relatorio-sync-db" class="btn btn-outline btn-xs" type="button" title="Salvar / Sincronizar Relatório no Neon PostgreSQL">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:3px;">
                   <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -1396,6 +1397,150 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE EDIÇÃO / INCLUSÃO DE VIAGEM NO RELATÓRIO DIÁRIO (NEON DB) -->
+  <div id="modal-edit-trip" class="author-modal hidden" style="z-index: 100004;">
+    <div class="author-modal-card" style="max-width: 720px; width: 95%; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); max-height: 92vh; overflow-y: auto;">
+      <div class="author-modal-header">
+        <div style="width:40px;height:40px;border-radius:10px;background:rgba(2,132,199,0.12);color:#0284c7;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;">
+          ✏️
+        </div>
+        <div style="flex:1;">
+          <h3 id="edit-trip-modal-title" style="margin:0;font-size:16px;color:var(--text);">Editar Viagem do Relatório Diário</h3>
+          <span id="edit-trip-modal-subtitle" class="muted" style="font-size:12px;">As alterações são salvas permanentemente no Neon PostgreSQL</span>
+        </div>
+        <button id="btn-close-modal-edit-trip" type="button" class="icon-btn">&times;</button>
+      </div>
+
+      <form id="form-edit-trip" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="hidden" id="edit-trip-id" />
+        <input type="hidden" id="edit-trip-date" />
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
+          <div>
+            <label for="edit-trip-carro" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Prefixo Veículo *</label>
+            <input id="edit-trip-carro" type="text" required style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:700;" />
+          </div>
+          <div>
+            <label for="edit-trip-cliente" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Cliente *</label>
+            <input id="edit-trip-cliente" type="text" list="edit-trip-client-list" required style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:700;" />
+            <datalist id="edit-trip-client-list">
+              <option value="MUN"></option>
+              <option value="HSV"></option>
+              <option value="MIN"></option>
+              <option value="OI"></option>
+              <option value="TERM"></option>
+            </datalist>
+          </div>
+          <div>
+            <label for="edit-trip-status" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Status</label>
+            <select id="edit-trip-status" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;font-weight:600;">
+              <option value="Terminada">Terminada</option>
+              <option value="Iniciada">Iniciada</option>
+              <option value="Não Proc">Não Proc</option>
+              <option value="Cancelada">Cancelada</option>
+            </select>
+          </div>
+          <div>
+            <label for="edit-trip-sentido" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Sentido</label>
+            <select id="edit-trip-sentido" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;">
+              <option value="Ida">Ida</option>
+              <option value="Volta">Volta</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="edit-trip-motorista" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Motorista</label>
+            <input id="edit-trip-motorista" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+          <div>
+            <label for="edit-trip-linha" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Linha *</label>
+            <input id="edit-trip-linha" type="text" required style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12.5px;" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="edit-trip-ponto-inicial" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Ponto Inicial</label>
+            <input id="edit-trip-ponto-inicial" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-ponto-final" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Ponto Final</label>
+            <input id="edit-trip-ponto-final" type="text" style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;padding:10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);">
+          <div>
+            <label for="edit-trip-gar-prog" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Garagem Prog</label>
+            <input id="edit-trip-gar-prog" type="text" placeholder="05:30" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-gar-real" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Garagem Real</label>
+            <input id="edit-trip-gar-real" type="text" placeholder="--:--" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-chegada-orb" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Chegada Orbital</label>
+            <input id="edit-trip-chegada-orb" type="text" placeholder="--:--" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-tolerancia" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Tolerância</label>
+            <input id="edit-trip-tolerancia" type="text" placeholder="06:10" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-ini-prog" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Início Prog</label>
+            <input id="edit-trip-ini-prog" type="text" placeholder="06:00" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-ini-real" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Início Real</label>
+            <input id="edit-trip-ini-real" type="text" placeholder="--:--" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-fim-prog" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Fim Prog</label>
+            <input id="edit-trip-fim-prog" type="text" placeholder="07:30" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-fim-real" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Fim Real</label>
+            <input id="edit-trip-fim-real" type="text" placeholder="--:--" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-enc-prog" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Encerr. Prog</label>
+            <input id="edit-trip-enc-prog" type="text" placeholder="07:50" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-enc-real" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Encerr. Real</label>
+            <input id="edit-trip-enc-real" type="text" placeholder="--:--" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-km" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">KM Viagem</label>
+            <input id="edit-trip-km" type="number" step="0.1" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+          <div>
+            <label for="edit-trip-conformidade" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Conformidade</label>
+            <input id="edit-trip-conformidade" type="text" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+        </div>
+
+        <div>
+          <label for="edit-trip-obs" style="display:block;font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Observação Operacional</label>
+          <input id="edit-trip-obs" type="text" placeholder="Opcional: motivo de atraso, troca de carro, etc." style="width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:12px;" />
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text);cursor:pointer;">
+          <input type="checkbox" id="edit-trip-update-map-tag" style="width:15px;height:15px;accent-color:#0284c7;" />
+          <span>Fixar também este Cliente e Linha na etiqueta do veículo no Mapa (todos os usuários)</span>
+        </label>
+
+        <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
+          <button id="btn-save-edit-trip" type="submit" class="btn btn-primary" style="flex:2;padding:10px;font-weight:700;">Salvar Alterações no Neon</button>
+          <button id="btn-delete-edit-trip" type="button" class="btn btn-outline" style="color:#dc2626;border-color:#fca5a5;">Excluir Viagem</button>
+          <button id="btn-cancel-edit-trip" type="button" class="btn btn-outline" style="flex:1;">Cancelar</button>
+        </div>
+      </form>
     </div>
   </div>
 
