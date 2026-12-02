@@ -407,6 +407,66 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ ok: true, deleted: true });
       }
 
+      // Ação 1C: Trocar Prefixo do Carro na Escala / Operação (transfere etiqueta, horários e viagens pendentes)
+      if (action === 'swap_vehicle_scale') {
+        const fromCarro = String(body?.fromCarro || '').trim();
+        const toCarro = String(body?.toCarro || '').trim();
+        const targetDate = String(body?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        if (!fromCarro || !toCarro || fromCarro === toCarro) {
+          return res.status(400).json({ ok: false, error: 'Informe prefixos de origem e destino diferentes' });
+        }
+
+        const cliente = String(body?.cliente || '').trim().toUpperCase();
+        const linha = String(body?.linha || '').trim();
+        const motorista = String(body?.motorista || '').trim();
+        const hPartida = String(body?.hPartida || '').trim();
+        const hChegada = String(body?.hChegada || '').trim();
+
+        // 1. Transfere override manual para o novo carro e limpa o antigo
+        await sql`DELETE FROM vehicle_overrides WHERE carro = ${fromCarro};`.catch(() => {});
+        if (cliente || linha || motorista || hPartida || hChegada) {
+          await sql`
+            INSERT INTO vehicle_overrides (carro, cliente, linha, motorista, h_partida, h_chegada, updated_by, updated_at)
+            VALUES (${toCarro}, ${cliente}, ${linha}, ${motorista}, ${hPartida}, ${hChegada}, 'Troca de Prefixo', NOW())
+            ON CONFLICT (carro)
+            DO UPDATE SET
+              cliente = EXCLUDED.cliente,
+              linha = EXCLUDED.linha,
+              motorista = EXCLUDED.motorista,
+              h_partida = EXCLUDED.h_partida,
+              h_chegada = EXCLUDED.h_chegada,
+              updated_by = EXCLUDED.updated_by,
+              updated_at = NOW();
+          `;
+        }
+
+        // 2. Atualiza viagens ativas/pendentes de hoje no Relatório Diário (sem alterar viagens já Terminadas)
+        await sql`
+          UPDATE daily_reports
+          SET carro = ${toCarro},
+              raw_json = jsonb_set(COALESCE(raw_json, '{}'::jsonb), '{carro}', to_jsonb(${toCarro}::text), true),
+              updated_at = NOW()
+          WHERE report_date = ${targetDate}::DATE
+            AND carro = ${fromCarro}
+            AND COALESCE(status, '') NOT IN ('Terminada', 'Finalizada', 'Concluída', 'Cancelada');
+        `.catch(() => {});
+
+        // 3. Atualiza também o carro padrão na Tabela de Horários
+        await sql`
+          UPDATE route_schedules
+          SET carro = ${toCarro}, updated_at = NOW()
+          WHERE carro = ${fromCarro};
+        `.catch(() => {});
+
+        return res.status(200).json({
+          ok: true,
+          source: 'neon_postgresql',
+          fromCarro,
+          toCarro,
+          date: targetDate
+        });
+      }
+
       // Ação 2: Excluir uma viagem específica do relatório diário
       if (action === 'delete_trip') {
         const reportDate = String(body?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);

@@ -294,11 +294,28 @@
     return routeSchedulesCache;
   }
 
+  function populateSchedulesDatalist() {
+    const dl = $('#srt-schedules-datalist');
+    if (!dl) return;
+    const list = getRouteSchedules();
+    const seen = new Set();
+    dl.innerHTML = list
+      .filter((s) => {
+        const key = `${s.linha}|${s.h_partida}|${s.h_chegada}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((s) => `<option value="${escHtml(s.linha)}">${escHtml(s.cliente)} · ${escHtml(s.h_partida)} → ${escHtml(s.h_chegada)}${s.carro ? ` (Carro ${escHtml(s.carro)})` : ''}</option>`)
+      .join('');
+  }
+
   function setRouteSchedules(list) {
     routeSchedulesCache = Array.isArray(list) ? list : [];
     try {
       localStorage.setItem(ROUTE_SCHEDULES_STORAGE_KEY, JSON.stringify(routeSchedulesCache));
     } catch (e) {}
+    populateSchedulesDatalist();
   }
 
   function parseTimeToMinutes(hhmm) {
@@ -1088,6 +1105,14 @@
         ? `<option value="${escHtml(currentCliVal.toUpperCase())}" selected>${escHtml(currentCliVal.toUpperCase())}</option>`
         : '';
 
+    const fleetOptionsHtml = (window.SRT_SIM ? window.SRT_SIM.getVehicles() : [])
+      .filter((item) => String(item.prefix || item.carro) !== String(v.prefix || v.carro))
+      .map((item) => {
+        const p = String(item.prefix || item.carro);
+        return `<option value="${escHtml(p)}">Carro ${escHtml(p)}${item.cliente ? ` (${escHtml(item.cliente)})` : ''}</option>`;
+      })
+      .join('');
+
     drawer.innerHTML = `
       <div class="drawer-header">
         <div>
@@ -1125,7 +1150,7 @@
           </div>
           <div>
             <label for="drawer-edit-linha" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Linha / Rota</label>
-            <input id="drawer-edit-linha" type="text" value="${escHtml(ov && ov.linha ? ov.linha : (v.linha || ''))}" placeholder="Ex: ROTA A 07:00" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+            <input id="drawer-edit-linha" type="text" list="srt-schedules-datalist" value="${escHtml(ov && ov.linha ? ov.linha : (v.linha || ''))}" placeholder="Ex: ROTA A 07:00" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-bottom:8px;">
@@ -1145,6 +1170,14 @@
         <div style="display:flex;gap:8px;justify-content:flex-end;">
           <button id="drawer-save-override-btn" type="button" class="btn btn-primary btn-xs" style="flex:1;padding:7px 12px;font-weight:700;white-space:nowrap;">Salvar Etiqueta e Horários no Neon</button>
           <button id="drawer-clear-override-btn" type="button" class="btn btn-outline btn-xs" style="padding:7px 10px;white-space:nowrap;" title="Voltar a seguir automaticamente a escala e a Auttran">Automático</button>
+        </div>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:10.5px;font-weight:700;color:var(--text-muted);white-space:nowrap;">🔄 Trocar Prefixo na Escala:</span>
+          <select id="drawer-swap-target-carro" style="flex:1;min-width:130px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:11.5px;font-weight:700;">
+            <option value="">-- Novo carro --</option>
+            ${fleetOptionsHtml}
+          </select>
+          <button id="drawer-swap-carro-btn" type="button" class="btn btn-outline btn-xs" style="padding:5px 10px;font-weight:700;color:#0284c7;border-color:#7dd3fc;white-space:nowrap;" title="Transfere a operação, etiqueta, horários e viagens pendentes de hoje para o carro escolhido">Trocar Carro</button>
         </div>
       </div>
 
@@ -1373,6 +1406,90 @@
       drawer.dataset.currentVehicleId = '';
       renderVehicleDrawer(v);
       showToast(`✓ Carro ${v.prefix} restaurado para modo automático (Escala/Auttran).`, 'info');
+    });
+
+    // Auto-preenche Cliente e Horários ao selecionar uma linha da Tabela de Horários
+    $('#drawer-edit-linha')?.addEventListener('change', (e) => {
+      const val = normalizeRouteName(e.target.value);
+      if (!val) return;
+      const match = getRouteSchedules().find((s) => normalizeRouteName(s.linha) === val);
+      if (match) {
+        const cliEl = $('#drawer-edit-cliente');
+        const hpEl = $('#drawer-edit-hpartida');
+        const hcEl = $('#drawer-edit-hchegada');
+        if (cliEl && match.cliente) cliEl.value = match.cliente.toUpperCase();
+        if (hpEl && match.h_partida) hpEl.value = match.h_partida;
+        if (hcEl && match.h_chegada) hcEl.value = match.h_chegada;
+      }
+    });
+
+    // Troca rápida de prefixo do carro na escala/operação sem precisar editar viagem por viagem
+    $('#drawer-swap-carro-btn')?.addEventListener('click', async () => {
+      const targetCarro = ($('#drawer-swap-target-carro')?.value || '').trim();
+      const fromCarro = String(v.prefix || v.carro).trim();
+      if (!targetCarro) {
+        showToast('Selecione o novo carro que vai assumir esta linha/escala.', 'warn');
+        return;
+      }
+      const btn = $('#drawer-swap-carro-btn');
+      const clienteVal = ($('#drawer-edit-cliente')?.value || v.cliente || '').trim().toUpperCase();
+      const linhaVal = ($('#drawer-edit-linha')?.value || v.linha || '').trim();
+      const motoristaVal = ($('#drawer-edit-motorista')?.value || v.driver || v.motorista || '').trim();
+      const hPartidaVal = ($('#drawer-edit-hpartida')?.value || '').trim();
+      const hChegadaVal = ($('#drawer-edit-hchegada')?.value || '').trim();
+
+      btn.disabled = true;
+      btn.textContent = 'Trocando...';
+      try {
+        const dateStr = selectedReportDate || new Date().toISOString().slice(0, 10);
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'swap_vehicle_scale',
+            fromCarro,
+            toCarro: targetCarro,
+            date: dateStr,
+            cliente: clienteVal,
+            linha: linhaVal,
+            motorista: motoristaVal,
+            hPartida: hPartidaVal,
+            hChegada: hChegadaVal
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data?.error || 'Erro ao trocar prefixo');
+
+        // Atualiza caches locais imediatamente
+        const ovs = { ...getVehicleOverrides() };
+        delete ovs[fromCarro];
+        if (clienteVal || linhaVal || motoristaVal || hPartidaVal || hChegadaVal) {
+          ovs[targetCarro] = {
+            carro: targetCarro,
+            cliente: clienteVal,
+            linha: linhaVal,
+            motorista: motoristaVal,
+            hPartida: hPartidaVal,
+            hChegada: hChegadaVal,
+            updatedAt: new Date().toISOString()
+          };
+        }
+        setVehicleOverrides(ovs);
+
+        await fetchDailyReportFromNeon(dateStr);
+        const targetVeh = window.SRT_SIM.getVehicles().find((item) => String(item.prefix || item.carro) === targetCarro);
+        if (targetVeh) {
+          window.SRT_MAP.focusVehicle(targetVeh, onSelectVehicle);
+          drawer.dataset.currentVehicleId = '';
+          onSelectVehicle(targetVeh);
+        }
+        showToast(`✓ Escala e operação transferidas do Carro ${fromCarro} para o Carro ${targetCarro} no Neon!`, 'success');
+      } catch (err) {
+        showToast(`Erro ao trocar carro: ${err.message}`, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Trocar Carro';
+      }
     });
 
     $('#send-msg-form')?.addEventListener('submit', async (e) => {
