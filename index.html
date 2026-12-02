@@ -27,7 +27,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css?v=56" />
+  <link rel="stylesheet" href="css/styles.css?v=57" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -68,12 +68,12 @@
       });
     };
   </script>
-  <script src="js/params-data.js?v=56" defer></script>
-  <script src="js/kml-routes-data.js?v=56" defer></script>
-  <script src="js/trips-data.js?v=56" defer></script>
-  <script src="js/fleet-sim.js?v=56" defer></script>
-  <script src="js/map-view.js?v=56" defer></script>
-  <script src="js/app.js?v=56" defer></script>
+  <script src="js/params-data.js?v=57" defer></script>
+  <script src="js/kml-routes-data.js?v=57" defer></script>
+  <script src="js/trips-data.js?v=57" defer></script>
+  <script src="js/fleet-sim.js?v=57" defer></script>
+  <script src="js/map-view.js?v=57" defer></script>
+  <script src="js/app.js?v=57" defer></script>
 </head>
 
 <body>
@@ -1669,82 +1669,102 @@
     </div>
   </div>
 
-  <!-- MODAL DE HORÁRIOS PROGRAMADOS DAS LINHAS (PARTIDA PONTO INICIAL -> CHEGADA) -->
+  <!-- MODAL DE HORÁRIOS PROGRAMADOS DAS LINHAS (ESCALA COMPLETA & PREVISÃO DE ATRASO) -->
   <div id="modal-route-schedules" class="author-modal hidden" style="z-index: 100006;">
-    <div class="author-modal-card" style="max-width: 860px; width: 96%; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); max-height: 92vh; overflow-y: auto;">
+    <div class="author-modal-card" style="max-width: 1040px; width: 97%; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); max-height: 92vh; overflow-y: auto;">
       <div class="author-modal-header">
         <div style="width:40px;height:40px;border-radius:10px;background:rgba(2,132,199,0.12);color:#0284c7;display:flex;align-items:center;justify-content:center;font-size:18px;">🕒</div>
         <div style="flex:1;">
-          <h3 style="margin:0;font-size:16px;color:var(--text);">Tabela de Horários das Linhas &amp; Previsão de Atraso (Neon DB)</h3>
-          <span class="muted" style="font-size:12px;">Defina a Hora do Ponto Inicial e o Horário de Chegada para monitorar atrasos por trânsito em tempo real no Mapa</span>
+          <h3 style="margin:0;font-size:16px;color:var(--text);">Escala Oficial &amp; Tabela de Horários das Linhas (Neon DB)</h3>
+          <span class="muted" style="font-size:12px;">Todas as linhas, motoristas, horário para ligar e horário do ponto inicial · Defina o Horário de Chegada diretamente na tabela para ativar previsão de atraso</span>
         </div>
         <button id="btn-close-modal-route-schedules" type="button" class="icon-btn">&times;</button>
       </div>
 
-      <form id="form-route-schedule" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;">
+      <form id="form-route-schedule" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;padding:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;">
         <input type="hidden" id="sched-key" />
         <div>
           <label for="sched-cliente" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Cliente *</label>
           <select id="sched-cliente" required style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;">
             <option value="HSV">HSV</option>
-            <option value="MUN">MUN</option>
-            <option value="MIN">MIN</option>
-            <option value="OI">OI</option>
-            <option value="TERM">TERM</option>
+            <option value="MUN">MUN (Mundial)</option>
+            <option value="MIN">MIN (U-Shin)</option>
+            <option value="OI">OI (Owens)</option>
+            <option value="TERM">TERM (Termaco)</option>
           </select>
         </div>
         <div>
-          <label for="sched-linha" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Linha / Itinerário *</label>
-          <input id="sched-linha" type="text" required placeholder="Ex: ROTA A 07:00" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          <label for="sched-turno" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Turno / Bloco</label>
+          <input id="sched-turno" type="text" placeholder="Ex: HSV - MANHÃ" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
         </div>
         <div>
-          <label for="sched-carro" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Prefixo Carro</label>
-          <input id="sched-carro" type="text" placeholder="Ex: 909" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          <label for="sched-motorista" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Motorista</label>
+          <input id="sched-motorista" type="text" list="srt-drivers-datalist" placeholder="Nome" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
         </div>
         <div>
-          <label for="sched-ponto-inicial" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Ponto Inicial</label>
-          <input id="sched-ponto-inicial" type="text" placeholder="Ex: Estação Caieiras" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+          <label for="sched-carro" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Carro</label>
+          <input id="sched-carro" type="text" placeholder="Ex: 909" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
         </div>
         <div>
-          <label for="sched-hpartida" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Hora Ponto Inicial *</label>
+          <label for="sched-mod" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Mod / E-S</label>
+          <div style="display:flex;gap:4px;">
+            <input id="sched-mod" type="text" placeholder="M" maxlength="4" style="width:48%;padding:6px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;text-align:center;" />
+            <select id="sched-es" style="width:52%;padding:6px 4px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;">
+              <option value="E">E (Entr)</option>
+              <option value="S">S (Saída)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="sched-linha" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Linha *</label>
+          <input id="sched-linha" type="text" required placeholder="Ex: ROTA- A CAIEIRAS" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
+        </div>
+        <div>
+          <label for="sched-ligar" style="display:block;font-size:10.5px;font-weight:700;color:#b45309;margin-bottom:3px;">📞 Ligar Até Hor.</label>
+          <input id="sched-ligar" type="time" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
+        </div>
+        <div>
+          <label for="sched-hpartida" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Hor. Ponto Inicial *</label>
           <input id="sched-hpartida" type="time" required style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
         </div>
         <div>
-          <label for="sched-ponto-final" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Ponto Chegada</label>
-          <input id="sched-ponto-final" type="text" placeholder="Ex: HSV" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;" />
-        </div>
-        <div>
-          <label for="sched-hchegada" style="display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Horário Chegada *</label>
-          <input id="sched-hchegada" type="time" required style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
+          <label for="sched-hchegada" style="display:block;font-size:10.5px;font-weight:700;color:#0284c7;margin-bottom:3px;">Horário Chegada</label>
+          <input id="sched-hchegada" type="time" style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
         </div>
         <div style="display:flex;align-items:flex-end;gap:6px;">
-          <button id="btn-save-route-schedule" type="submit" class="btn btn-primary btn-xs" style="flex:1;padding:8px 10px;font-weight:700;">Salvar Horário</button>
+          <button id="btn-save-route-schedule" type="submit" class="btn btn-primary btn-xs" style="flex:1;padding:8px 10px;font-weight:700;">Salvar</button>
           <button id="btn-reset-route-schedule-form" type="button" class="btn btn-outline btn-xs" style="padding:8px;">Limpar</button>
         </div>
       </form>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;">
-        <input id="sched-search-input" type="search" placeholder="Filtrar por cliente, linha, carro, ponto..." style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;min-width:250px;" />
-        <span id="sched-count-badge" class="pill pill-info">0 horários</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;">
+        <div id="sched-client-chips" class="cat-chips" style="margin-bottom:0;"></div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input id="sched-search-input" type="search" placeholder="Buscar motorista, carro, linha, horário..." style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;min-width:230px;" />
+          <span id="sched-count-badge" class="pill pill-info">0 linhas</span>
+        </div>
       </div>
 
-      <div class="table-wrap" style="max-height:340px;overflow-y:auto;">
+      <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
         <table>
           <thead>
             <tr>
-              <th>Cliente</th>
-              <th>Linha / Itinerário</th>
-              <th>Carro</th>
-              <th>Ponto Inicial</th>
-              <th>Partida</th>
-              <th>Ponto Chegada</th>
-              <th>Chegada</th>
+              <th>Bloco / Cliente</th>
+              <th>Motorista</th>
+              <th>Car / Mod</th>
+              <th>Linha</th>
+              <th style="text-align:center;">E/S</th>
+              <th>📞 Ligar Até</th>
+              <th>Hor. Ponto Inicial</th>
+              <th>Horário Chegada (Editável)</th>
               <th style="text-align:center;">Ações</th>
             </tr>
           </thead>
           <tbody id="route-schedules-tbody"></tbody>
         </table>
       </div>
+
+      <div id="sched-scale-notes" style="padding:8px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font-size:11.5px;color:var(--text);margin-top:4px;"></div>
     </div>
   </div>
 

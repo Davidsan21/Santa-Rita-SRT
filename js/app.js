@@ -259,11 +259,14 @@
   const ETA_NOTIF_STORAGE_KEY = 'srt_eta_notifications_enabled_v1';
   let routeSchedulesCache = null;
   let routeSchedulesSearch = '';
+  let routeSchedulesClientFilter = 'TODOS';
+  let scaleNotesCache = localStorage.getItem('srt_scale_notes_v1') || '';
   let etaBannerMinimized = false;
   let etaNotificationsEnabled = (() => {
     try { return localStorage.getItem(ETA_NOTIF_STORAGE_KEY) !== 'false'; } catch (e) { return true; }
   })();
   const lastEtaNotifiedState = new Map();
+  const lastLigarNotifiedState = new Map();
 
   function updateEtaNotifToggleUI() {
     const btn = $('#btn-toggle-eta-alerts');
@@ -452,10 +455,12 @@
 
     pool.forEach((s) => {
       const hP = s.h_partida || s.hPartida;
-      const hC = s.h_chegada || s.hChegada;
+      const hC = s.h_chegada || s.hChegada || '';
+      const ligar = s.ligar_ate_hor || s.ligarAteHor || '';
       const startMin = parseTimeToMinutes(hP);
+      if (startMin === null) return;
       let endMin = parseTimeToMinutes(hC);
-      if (startMin === null || endMin === null) return;
+      if (endMin === null) endMin = startMin + 120;
       if (endMin < startMin) endMin += 1440;
 
       let checkNow = nowMin;
@@ -464,18 +469,22 @@
       // Se a linha específica do veículo bate exatamente no nome, prioriza essa linha
       const lineBoost = vLinha && normalizeRouteName(s.linha) === vLinha ? 1 : 0;
 
-      if (checkNow >= startMin - 20 && checkNow <= endMin + 90) {
+      if (checkNow >= startMin - 45 && checkNow <= endMin + 90) {
         if (!activeMatch || lineBoost > (activeMatch._lineBoost || 0)) {
           activeMatch = {
             cliente: s.cliente || vCli,
+            turno: s.turno || '',
             linha: s.linha,
-            sentido: s.sentido || 'Ida',
+            motorista: s.motorista || '',
+            entrSaida: s.entr_saida || s.entrSaida || 'E',
+            ligarAteHor: ligar,
+            sentido: s.sentido || ((s.entr_saida || s.entrSaida) === 'S' ? 'Volta' : 'Ida'),
             pontoInicial: s.ponto_inicial || s.pontoInicial || '',
             hPartida: hP,
             pontoFinal: s.ponto_final || s.pontoFinal || '',
             hChegada: hC,
             toleranciaMin: Number(s.tolerancia_min ?? s.toleranciaMin ?? 0),
-            source: s.source || 'Tabela de Horários',
+            source: s.source || 'Escala Oficial / Horários',
             _lineBoost: lineBoost
           };
         }
@@ -485,14 +494,18 @@
           bestUpcomingDiff = diff;
           bestUpcoming = {
             cliente: s.cliente || vCli,
+            turno: s.turno || '',
             linha: s.linha,
-            sentido: s.sentido || 'Ida',
+            motorista: s.motorista || '',
+            entrSaida: s.entr_saida || s.entrSaida || 'E',
+            ligarAteHor: ligar,
+            sentido: s.sentido || ((s.entr_saida || s.entrSaida) === 'S' ? 'Volta' : 'Ida'),
             pontoInicial: s.ponto_inicial || s.pontoInicial || '',
             hPartida: hP,
             pontoFinal: s.ponto_final || s.pontoFinal || '',
             hChegada: hC,
             toleranciaMin: Number(s.tolerancia_min ?? s.toleranciaMin ?? 0),
-            source: s.source || 'Tabela de Horários'
+            source: s.source || 'Escala Oficial / Horários'
           };
         }
       }
@@ -513,12 +526,31 @@
     }
 
     const startMin = parseTimeToMinutes(sched.hPartida);
-    let endMin = parseTimeToMinutes(sched.hChegada);
+    const hasChegada = Boolean(sched.hChegada && String(sched.hChegada).includes(':'));
+    let endMin = hasChegada ? parseTimeToMinutes(sched.hChegada) : null;
     const nowMinRaw = getSaoPauloNowMinutes();
-    if (startMin === null || endMin === null || nowMinRaw === null) {
+    if (startMin === null || nowMinRaw === null) {
       v.etaInfo = null;
       return null;
     }
+
+    // Se ainda não foi definido Horário de Chegada, exibe partida + horário de ligar sem gerar alerta de atraso
+    if (!hasChegada || endMin === null) {
+      v.etaInfo = {
+        ...sched,
+        isActive: false,
+        isDelayed: false,
+        arrived: false,
+        etaStr: '',
+        delayMin: 0,
+        distKm: null,
+        reason: sched.ligarAteHor
+          ? `Ligar até ${sched.ligarAteHor} · Partida ${sched.hPartida} (Chegada a definir)`
+          : `Partida ${sched.hPartida} (Defina o Horário de Chegada para monitorar atrasos)`
+      };
+      return v.etaInfo;
+    }
+
     if (endMin < startMin) endMin += 1440;
     let nowMin = nowMinRaw;
     if (nowMin < startMin - 180) nowMin += 1440;
@@ -694,6 +726,28 @@
       }
     });
 
+    // Lembrete para Ligar para Motorista quando no horário definido na escala
+    if (etaNotificationsEnabled) {
+      const nowSpMin = getSaoPauloNowMinutes();
+      if (nowSpMin !== null) {
+        getRouteSchedules().forEach((s) => {
+          if (!s.ligar_ate_hor) return;
+          const lMin = parseTimeToMinutes(s.ligar_ate_hor);
+          if (lMin === null) return;
+          if (nowSpMin >= lMin - 2 && nowSpMin <= lMin + 3) {
+            const key = `${s.schedule_key || s.linha}_${s.ligar_ate_hor}`;
+            if (!lastLigarNotifiedState.has(key)) {
+              lastLigarNotifiedState.set(key, nowMs);
+              showToast(
+                `📞 LIGAR PARA MOTORISTA — ${s.motorista || 'Motorista'} (Carro ${s.carro || '?'} · ${s.cliente} ${s.linha}) · Ligar até ${s.ligar_ate_hor} (Saída ${s.h_partida})`,
+                'warn'
+              );
+            }
+          }
+        });
+      }
+    }
+
     // Atualiza painel flutuante de alertas no Mapa
     const banner = $('#map-eta-alert-banner');
     const titleEl = $('#map-eta-alert-title');
@@ -742,36 +796,74 @@
   function renderRouteSchedulesModalTable() {
     const tbody = $('#route-schedules-tbody');
     const badge = $('#sched-count-badge');
+    const chipsEl = $('#sched-client-chips');
+    const notesEl = $('#sched-scale-notes');
     const all = getRouteSchedules();
-    if (badge) badge.textContent = `${all.length} horários`;
+    if (badge) badge.textContent = `${all.length} linhas`;
+    if (notesEl) {
+      notesEl.textContent = scaleNotesCache || 'Sem observações operacionais adicionais.';
+    }
+
+    if (chipsEl) {
+      const cliTabs = ['TODOS', 'OI', 'MIN', 'TERM', 'MUN', 'HSV'];
+      chipsEl.innerHTML = cliTabs
+        .map((c) => {
+          const cnt = c === 'TODOS' ? all.length : all.filter((s) => String(s.cliente).toUpperCase() === c).length;
+          return `<button type="button" class="chip ${routeSchedulesClientFilter === c ? 'active' : ''}" data-sched-cli="${c}">${c} (${cnt})</button>`;
+        })
+        .join('');
+      chipsEl.querySelectorAll('[data-sched-cli]').forEach((b) => {
+        b.addEventListener('click', () => {
+          routeSchedulesClientFilter = b.dataset.schedCli;
+          renderRouteSchedulesModalTable();
+        });
+      });
+    }
+
     if (!tbody) return;
 
+    let filtered = all;
+    if (routeSchedulesClientFilter !== 'TODOS') {
+      filtered = filtered.filter((s) => String(s.cliente).toUpperCase() === routeSchedulesClientFilter);
+    }
     const q = routeSchedulesSearch.toLowerCase();
-    const filtered = q
-      ? all.filter((s) =>
-          String(s.cliente || '').toLowerCase().includes(q) ||
-          String(s.linha || '').toLowerCase().includes(q) ||
-          String(s.carro || '').toLowerCase().includes(q) ||
-          String(s.ponto_inicial || '').toLowerCase().includes(q) ||
-          String(s.ponto_final || '').toLowerCase().includes(q)
-        )
-      : all;
+    if (q) {
+      filtered = filtered.filter((s) =>
+        String(s.cliente || '').toLowerCase().includes(q) ||
+        String(s.turno || '').toLowerCase().includes(q) ||
+        String(s.motorista || '').toLowerCase().includes(q) ||
+        String(s.linha || '').toLowerCase().includes(q) ||
+        String(s.carro || '').toLowerCase().includes(q) ||
+        String(s.ligar_ate_hor || '').toLowerCase().includes(q) ||
+        String(s.h_partida || '').toLowerCase().includes(q) ||
+        String(s.h_chegada || '').toLowerCase().includes(q)
+      );
+    }
 
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px;">Nenhum horário encontrado.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:18px;">Nenhuma linha encontrada na escala.</td></tr>';
       return;
     }
 
     tbody.innerHTML = filtered
       .map((s) => `
         <tr>
-          <td><span class="pill pill-info" style="font-size:10.5px;">${escHtml(s.cliente)}</span></td>
+          <td>
+            <span class="pill pill-info" style="font-size:10px;">${escHtml(s.cliente)}</span>
+            ${s.turno ? `<div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${escHtml(s.turno)}</div>` : ''}
+          </td>
+          <td><strong>${escHtml(s.motorista || '—')}</strong></td>
+          <td class="mono"><strong>${escHtml(s.carro || '—')}</strong> ${s.mod_veic ? `<small class="muted">(${escHtml(s.mod_veic)})</small>` : ''}</td>
           <td><strong>${escHtml(s.linha)}</strong></td>
-          <td class="mono">${escHtml(s.carro || '—')}</td>
-          <td>${escHtml(s.ponto_inicial || '—')}</td>
+          <td style="text-align:center;"><span class="pill ${s.entr_saida === 'S' ? 'pill-warn' : 'pill-ok'}" style="font-size:10px;padding:1px 6px;">${escHtml(s.entr_saida || 'E')}</span></td>
+          <td class="mono">${s.ligar_ate_hor ? `<strong style="color:#b45309;">📞 ${escHtml(s.ligar_ate_hor)}</strong>` : '<span class="muted">—</span>'}</td>
           <td class="mono"><strong>${escHtml(s.h_partida)}</strong></td>
-          <td>${escHtml(s.ponto_final || '—')}</td>
-          <td class="mono"><strong style="color:#0284c7;">${escHtml(s.h_chegada)}</strong></td>
+          <td>
+            <div style="display:inline-flex;align-items:center;gap:4px;">
+              <input type="time" class="sched-inline-chegada" data-key="${escHtml(s.schedule_key || '')}" value="${escHtml(s.h_chegada || '')}" style="padding:3px 6px;border:1px solid var(--border);border-radius:5px;background:var(--surface-2);color:var(--text);font-size:11.5px;font-weight:700;" />
+              <button type="button" class="btn btn-primary btn-xs btn-save-inline-chegada" data-key="${escHtml(s.schedule_key || '')}" style="padding:3px 7px;font-size:10.5px;">OK</button>
+            </div>
+          </td>
           <td style="text-align:center;">
             <div style="display:inline-flex;gap:4px;">
               <button type="button" class="btn btn-outline btn-xs btn-edit-sched" data-key="${escHtml(s.schedule_key || '')}">Editar</button>
@@ -782,17 +874,50 @@
       `)
       .join('');
 
+    tbody.querySelectorAll('.btn-save-inline-chegada').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.key;
+        const s = all.find((x) => x.schedule_key === key);
+        const inp = tbody.querySelector(`.sched-inline-chegada[data-key="${CSS.escape(key)}"]`);
+        if (!s || !inp) return;
+        const newChegada = inp.value.trim();
+        btn.disabled = true;
+        btn.textContent = '...';
+        try {
+          const updated = { ...s, h_chegada: newChegada };
+          const res = await fetch('/api/daily-report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'save_schedule', schedule: updated })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) throw new Error(data?.error || 'Erro ao salvar');
+          setRouteSchedules(all.map((x) => (x.schedule_key === key ? updated : x)));
+          syncTripsWithMapSidebar(selectedReportDate);
+          showToast(`✓ Chegada de ${s.linha} atualizada para ${newChegada || '(vazio)'} no Neon!`, 'success');
+        } catch (err) {
+          showToast(`Erro ao salvar chegada: ${err.message}`, 'danger');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'OK';
+        }
+      });
+    });
+
     tbody.querySelectorAll('.btn-edit-sched').forEach((btn) => {
       btn.addEventListener('click', () => {
         const s = all.find((x) => x.schedule_key === btn.dataset.key);
         if (!s) return;
         $('#sched-key').value = s.schedule_key || '';
         $('#sched-cliente').value = s.cliente || 'HSV';
-        $('#sched-linha').value = s.linha || '';
+        if ($('#sched-turno')) $('#sched-turno').value = s.turno || '';
+        if ($('#sched-motorista')) $('#sched-motorista').value = s.motorista || '';
         $('#sched-carro').value = s.carro || '';
-        $('#sched-ponto-inicial').value = s.ponto_inicial || '';
+        if ($('#sched-mod')) $('#sched-mod').value = s.mod_veic || '';
+        if ($('#sched-es')) $('#sched-es').value = s.entr_saida || 'E';
+        $('#sched-linha').value = s.linha || '';
+        if ($('#sched-ligar')) $('#sched-ligar').value = s.ligar_ate_hor || '';
         $('#sched-hpartida').value = s.h_partida || '';
-        $('#sched-ponto-final').value = s.ponto_final || '';
         $('#sched-hchegada').value = s.h_chegada || '';
       });
     });
@@ -882,6 +1007,25 @@
               v.motorista = activeTrip.motorista || v.driver;
               v.driver = activeTrip.motorista || v.driver;
               v.inTrip = activeTrip.status === 'Iniciada' || String(activeTrip.status).includes('Trânsito') || v.ignOn;
+            }
+          } else {
+            // Fallback para Escala Oficial salva no Neon (route_schedules) quando não há upload do dia
+            const carScheds = getRouteSchedules().filter((s) => String(s.carro || '').trim() === pref);
+            if (carScheds.length > 0) {
+              const nowSp = getSaoPauloNowMinutes() || 0;
+              const bestSched =
+                carScheds.find((s) => {
+                  const pMin = parseTimeToMinutes(s.h_partida);
+                  return pMin !== null && nowSp >= pMin - 60 && nowSp <= pMin + 150;
+                }) || carScheds[0];
+              if (bestSched) {
+                v.cliente = String(bestSched.cliente || v.cliente || '').trim().toUpperCase();
+                v.linha = bestSched.linha || v.linha;
+                if (bestSched.motorista) {
+                  v.motorista = bestSched.motorista;
+                  v.driver = bestSched.motorista;
+                }
+              }
             }
           }
         }
@@ -1029,9 +1173,10 @@
         ${statusBadge}
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--text);">
+        ${info.ligarAteHor ? `<span style="color:#b45309;">📞 Ligar até: <strong class="mono">${escHtml(info.ligarAteHor)}</strong></span>` : ''}
         <span>Partida Prog: <strong class="mono">${escHtml(info.hPartida)}</strong></span>
-        <span>Chegada Prog: <strong class="mono">${escHtml(info.hChegada)}</strong></span>
-        <span>Previsão Atual: <strong class="mono" style="color:${info.isDelayed ? '#dc2626' : '#059669'};">${escHtml(info.etaStr || '--:--')}</strong></span>
+        <span>Chegada Prog: <strong class="mono">${escHtml(info.hChegada || 'A definir')}</strong></span>
+        ${info.etaStr ? `<span>Previsão Atual: <strong class="mono" style="color:${info.isDelayed ? '#dc2626' : '#059669'};">${escHtml(info.etaStr)}</strong></span>` : ''}
         ${info.distKm !== null && info.distKm !== undefined ? `<span>Restante: <strong>${info.distKm} km</strong></span>` : ''}
       </div>
       <div style="font-size:10.5px;margin-top:3px;color:${info.isDelayed ? '#b91c1c' : 'var(--text-muted)'};">${escHtml(info.reason || '')} (${escHtml(info.source || '')})</div>
@@ -2575,6 +2720,12 @@
         if (data && data.ok && Array.isArray(data.drivers)) {
           setDriversList(data.drivers);
           renderDriversTable();
+        }
+        if (data && data.ok && typeof data.scaleNotes === 'string') {
+          scaleNotesCache = data.scaleNotes;
+          try {
+            localStorage.setItem('srt_scale_notes_v1', scaleNotesCache);
+          } catch (e) {}
         }
         if (data && data.ok && Array.isArray(data.routeSchedules)) {
           setRouteSchedules(data.routeSchedules);
@@ -4865,6 +5016,12 @@
         const res = await fetch('/api/daily-report?type=schedules');
         if (res.ok) {
           const data = await res.json();
+          if (data && data.ok && typeof data.scaleNotes === 'string') {
+            scaleNotesCache = data.scaleNotes;
+            try {
+              localStorage.setItem('srt_scale_notes_v1', scaleNotesCache);
+            } catch (e) {}
+          }
           if (data && data.ok && Array.isArray(data.schedules)) {
             setRouteSchedules(data.schedules);
             renderRouteSchedulesModalTable();
@@ -4891,18 +5048,21 @@
       e.preventDefault();
       const saveBtn = $('#btn-save-route-schedule');
       const schedule = {
-        schedule_key: $('#sched-key').value.trim(),
-        cliente: $('#sched-cliente').value.trim().toUpperCase(),
-        linha: $('#sched-linha').value.trim(),
-        carro: $('#sched-carro').value.trim(),
-        ponto_inicial: $('#sched-ponto-inicial').value.trim(),
-        h_partida: $('#sched-hpartida').value.trim(),
-        ponto_final: $('#sched-ponto-final').value.trim(),
-        h_chegada: $('#sched-hchegada').value.trim(),
+        schedule_key: ($('#sched-key')?.value || '').trim(),
+        cliente: ($('#sched-cliente')?.value || '').trim().toUpperCase(),
+        turno: ($('#sched-turno')?.value || '').trim().toUpperCase(),
+        motorista: ($('#sched-motorista')?.value || '').trim().toUpperCase(),
+        carro: ($('#sched-carro')?.value || '').trim(),
+        mod_veic: ($('#sched-mod')?.value || '').trim().toUpperCase(),
+        entr_saida: ($('#sched-es')?.value || 'E').trim().toUpperCase(),
+        linha: ($('#sched-linha')?.value || '').trim(),
+        ligar_ate_hor: ($('#sched-ligar')?.value || '').trim(),
+        h_partida: ($('#sched-hpartida')?.value || '').trim(),
+        h_chegada: ($('#sched-hchegada')?.value || '').trim(),
         tolerancia_min: 0
       };
-      if (!schedule.linha || !schedule.h_partida || !schedule.h_chegada) {
-        showToast('Preencha Linha, Hora Ponto Inicial e Horário de Chegada.', 'warn');
+      if (!schedule.linha || !schedule.h_partida) {
+        showToast('Preencha pelo menos a Linha e o Horário Ponto Inicial.', 'warn');
         return;
       }
       if (saveBtn) {
@@ -4921,13 +5081,20 @@
         const listRes = await fetch('/api/daily-report?type=schedules').catch(() => null);
         if (listRes && listRes.ok) {
           const ld = await listRes.json();
+          if (ld && ld.ok && typeof ld.scaleNotes === 'string') {
+            scaleNotesCache = ld.scaleNotes;
+            try {
+              localStorage.setItem('srt_scale_notes_v1', scaleNotesCache);
+            } catch (e) {}
+          }
           if (ld && ld.ok && Array.isArray(ld.schedules)) setRouteSchedules(ld.schedules);
         }
         renderRouteSchedulesModalTable();
         $('#sched-key').value = '';
         $('#form-route-schedule')?.reset();
         syncTripsWithMapSidebar(selectedReportDate);
-        showToast(`✓ Horário ${schedule.linha} (${schedule.h_partida} → ${schedule.h_chegada}) salvo no Neon!`, 'success');
+        const chegadaTxt = schedule.h_chegada ? ` → ${schedule.h_chegada}` : ' (chegada pendente)';
+        showToast(`✓ Escala ${schedule.linha} (${schedule.h_partida}${chegadaTxt}) salva no Neon!`, 'success');
       } catch (err) {
         showToast(`Erro ao salvar horário: ${err.message}`, 'danger');
       } finally {

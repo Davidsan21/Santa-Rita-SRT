@@ -113,12 +113,19 @@ async function ensureTable(sql) {
       ponto_inicial TEXT DEFAULT '',
       h_partida VARCHAR(16) NOT NULL,
       ponto_final TEXT DEFAULT '',
-      h_chegada VARCHAR(16) NOT NULL,
+      h_chegada VARCHAR(16) DEFAULT '',
       tolerancia_min INTEGER DEFAULT 0,
       ativo BOOLEAN DEFAULT TRUE,
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
   `.catch(() => {});
+  await sql`ALTER TABLE route_schedules ALTER COLUMN h_chegada DROP NOT NULL;`.catch(() => {});
+  await sql`ALTER TABLE route_schedules ADD COLUMN IF NOT EXISTS turno TEXT DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE route_schedules ADD COLUMN IF NOT EXISTS motorista TEXT DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE route_schedules ADD COLUMN IF NOT EXISTS mod_veic VARCHAR(16) DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE route_schedules ADD COLUMN IF NOT EXISTS entr_saida VARCHAR(8) DEFAULT 'E';`.catch(() => {});
+  await sql`ALTER TABLE route_schedules ADD COLUMN IF NOT EXISTS ligar_ate_hor VARCHAR(16) DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE route_schedules ADD COLUMN IF NOT EXISTS observacao TEXT DEFAULT '';`.catch(() => {});
   await sql`CREATE INDEX IF NOT EXISTS idx_route_schedules_cliente ON route_schedules(cliente);`.catch(() => {});
 
   // Tabela oficial de Cadastro de Motoristas (Cittati / Auttran)
@@ -163,15 +170,17 @@ module.exports = async function handler(req, res) {
     if (req.method === 'GET') {
       if (String(req.query?.type || '').trim() === 'schedules') {
         const scheduleRows = await sql`
-          SELECT id, schedule_key, cliente, linha, sentido, carro, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, ativo, updated_at
+          SELECT id, schedule_key, cliente, turno, linha, sentido, carro, motorista, mod_veic, entr_saida, ligar_ate_hor, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, observacao, ativo, updated_at
           FROM route_schedules
-          ORDER BY cliente ASC, h_partida ASC, linha ASC;
+          ORDER BY id ASC;
         `.catch(() => []);
+        const notesRows = await sql`SELECT config_value FROM system_config WHERE config_key = 'scale_operational_notes' LIMIT 1`.catch(() => []);
         return res.status(200).json({
           ok: true,
           source: 'neon_postgresql',
           total: scheduleRows.length,
-          schedules: scheduleRows
+          schedules: scheduleRows,
+          scaleNotes: notesRows?.[0]?.config_value || ''
         });
       }
 
@@ -278,10 +287,11 @@ module.exports = async function handler(req, res) {
       `.catch(() => []);
 
       const scheduleRows = await sql`
-        SELECT id, schedule_key, cliente, linha, sentido, carro, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, ativo, updated_at
+        SELECT id, schedule_key, cliente, turno, linha, sentido, carro, motorista, mod_veic, entr_saida, ligar_ate_hor, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, observacao, ativo, updated_at
         FROM route_schedules
-        ORDER BY cliente ASC, h_partida ASC, linha ASC;
+        ORDER BY id ASC;
       `.catch(() => []);
+      const notesRows = await sql`SELECT config_value FROM system_config WHERE config_key = 'scale_operational_notes' LIMIT 1`.catch(() => []);
 
       return res.status(200).json({
         ok: true,
@@ -291,7 +301,8 @@ module.exports = async function handler(req, res) {
         items,
         vehicleOverrides,
         drivers: driverRows,
-        routeSchedules: scheduleRows
+        routeSchedules: scheduleRows,
+        scaleNotes: notesRows?.[0]?.config_value || ''
       });
     }
 
@@ -351,41 +362,70 @@ module.exports = async function handler(req, res) {
       // Ação 1B: Cadastrar / Atualizar Horários Programados de Linhas (route_schedules)
       if (action === 'save_schedule' || action === 'upsert_schedules') {
         const list = Array.isArray(body?.schedules) ? body.schedules : (body?.schedule ? [body.schedule] : [body]);
-        const valid = list.filter((s) => s && String(s.linha || '').trim() && String(s.h_partida || s.hPartida || '').trim() && String(s.h_chegada || s.hChegada || '').trim());
+        const valid = list.filter((s) => s && String(s.linha || '').trim() && String(s.h_partida || s.hPartida || '').trim());
         if (!valid.length) {
-          return res.status(400).json({ ok: false, error: 'Linha, Hora Ponto Inicial e Hora de Chegada obrigatórios' });
+          return res.status(400).json({ ok: false, error: 'Linha e Horário Ponto Inicial obrigatórios' });
+        }
+        if (body?.replaceAll === true) {
+          await sql`TRUNCATE TABLE route_schedules RESTART IDENTITY;`.catch(() => {});
+        }
+        if (body?.scaleNotes !== undefined) {
+          await sql`
+            INSERT INTO system_config (config_key, config_value, updated_at)
+            VALUES ('scale_operational_notes', ${String(body.scaleNotes)}, NOW())
+            ON CONFLICT (config_key)
+            DO UPDATE SET config_value = EXCLUDED.config_value, updated_at = NOW();
+          `.catch(() => {});
         }
         let savedSchedules = 0;
         for (const s of valid) {
           const cliente = String(s.cliente || 'HSV').trim().toUpperCase();
+          const turno = String(s.turno || '').trim();
           const linha = String(s.linha).trim();
-          const sentido = String(s.sentido || (linha.toUpperCase().includes('VOLTA') ? 'Volta' : 'Ida')).trim();
+          const entrSaida = String(s.entr_saida || s.entrSaida || '').trim().toUpperCase();
+          const sentido = String(s.sentido || (entrSaida === 'S' || linha.toUpperCase().includes('VOLTA') ? 'Volta' : 'Ida')).trim();
           const carro = String(s.carro || '').trim();
+          const motorista = String(s.motorista || '').trim();
+          const modVeic = String(s.mod_veic || s.modVeic || '').trim().toUpperCase();
+          const ligarAteHor = String(s.ligar_ate_hor || s.ligarAteHor || '').trim().slice(0, 10);
           const pontoInicial = String(s.ponto_inicial || s.pontoInicial || '').trim();
           const hPartida = String(s.h_partida || s.hPartida || '').trim().slice(0, 5);
           const pontoFinal = String(s.ponto_final || s.pontoFinal || '').trim();
           const hChegada = String(s.h_chegada || s.hChegada || '').trim().slice(0, 5);
           const toleranciaMin = Number(s.tolerancia_min ?? s.toleranciaMin ?? 0);
+          const observacao = String(s.observacao || '').trim();
           const ativo = s.ativo !== false;
-          const scheduleKey = String(s.schedule_key || s.scheduleKey || `${cliente}__${linha.toUpperCase().replace(/\s+/g, '_')}__${hPartida}`).slice(0, 160);
+          const scheduleKey = String(
+            s.schedule_key ||
+            s.scheduleKey ||
+            `${cliente}__${turno.replace(/\s+/g, '_')}__${carro}__${linha.toUpperCase().replace(/\s+/g, '_')}__${entrSaida}__${hPartida}`
+          ).slice(0, 160);
 
           await sql`
             INSERT INTO route_schedules (
-              schedule_key, cliente, linha, sentido, carro, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, ativo, updated_at
+              schedule_key, cliente, turno, linha, sentido, carro, motorista, mod_veic, entr_saida, ligar_ate_hor,
+              ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, observacao, ativo, updated_at
             ) VALUES (
-              ${scheduleKey}, ${cliente}, ${linha}, ${sentido}, ${carro}, ${pontoInicial}, ${hPartida}, ${pontoFinal}, ${hChegada}, ${toleranciaMin}, ${ativo}, NOW()
+              ${scheduleKey}, ${cliente}, ${turno}, ${linha}, ${sentido}, ${carro}, ${motorista}, ${modVeic}, ${entrSaida}, ${ligarAteHor},
+              ${pontoInicial}, ${hPartida}, ${pontoFinal}, ${hChegada}, ${toleranciaMin}, ${observacao}, ${ativo}, NOW()
             )
             ON CONFLICT (schedule_key)
             DO UPDATE SET
               cliente = EXCLUDED.cliente,
+              turno = EXCLUDED.turno,
               linha = EXCLUDED.linha,
               sentido = EXCLUDED.sentido,
               carro = EXCLUDED.carro,
+              motorista = EXCLUDED.motorista,
+              mod_veic = EXCLUDED.mod_veic,
+              entr_saida = EXCLUDED.entr_saida,
+              ligar_ate_hor = EXCLUDED.ligar_ate_hor,
               ponto_inicial = EXCLUDED.ponto_inicial,
               h_partida = EXCLUDED.h_partida,
               ponto_final = EXCLUDED.ponto_final,
               h_chegada = EXCLUDED.h_chegada,
               tolerancia_min = EXCLUDED.tolerancia_min,
+              observacao = EXCLUDED.observacao,
               ativo = EXCLUDED.ativo,
               updated_at = NOW();
           `;
