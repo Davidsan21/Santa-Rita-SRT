@@ -448,8 +448,9 @@
     const pool = candidates.length > 0 ? candidates : fallbackTrips;
     if (!pool.length) return null;
 
-    // Escolhe o horário que está em janela operacional agora [partida - 20m .. chegada + 90m]
+    // Escolhe o horário (Entrada E / Saída S) mais atual para o instante operacional
     let activeMatch = null;
+    let activeScore = -Infinity;
     let bestUpcoming = null;
     let bestUpcomingDiff = Infinity;
 
@@ -459,18 +460,31 @@
       const ligar = s.ligar_ate_hor || s.ligarAteHor || '';
       const startMin = parseTimeToMinutes(hP);
       if (startMin === null) return;
-      let endMin = parseTimeToMinutes(hC);
-      if (endMin === null) endMin = startMin + 120;
+      const parsedEnd = parseTimeToMinutes(hC);
+      let endMin = parsedEnd !== null ? parsedEnd : startMin + 90;
       if (endMin < startMin) endMin += 1440;
 
       let checkNow = nowMin;
       if (checkNow < startMin - 180) checkNow += 1440;
 
       // Se a linha específica do veículo bate exatamente no nome, prioriza essa linha
-      const lineBoost = vLinha && normalizeRouteName(s.linha) === vLinha ? 1 : 0;
+      const lineBoost = vLinha && normalizeRouteName(s.linha) === vLinha ? 10000 : 0;
 
-      if (checkNow >= startMin - 45 && checkNow <= endMin + 90) {
-        if (!activeMatch || lineBoost > (activeMatch._lineBoost || 0)) {
+      if (checkNow >= startMin - 45 && checkNow <= endMin + 60) {
+        let phaseScore = 0;
+        if (checkNow >= startMin && checkNow <= endMin) {
+          // Em andamento agora: prioriza a partida mais recente (ex.: S 07:00 sobre E 05:10)
+          phaseScore = 5000 + startMin;
+        } else if (checkNow < startMin) {
+          // Pré-partida: prioriza a próxima partida mais próxima
+          phaseScore = 2000 - (startMin - checkNow);
+        } else {
+          // Pós-janela: fallback caso ainda não tenha começado a próxima
+          phaseScore = 500 + startMin;
+        }
+        const totalScore = lineBoost + phaseScore;
+        if (!activeMatch || totalScore > activeScore) {
+          activeScore = totalScore;
           activeMatch = {
             cliente: s.cliente || vCli,
             turno: s.turno || '',
@@ -484,8 +498,7 @@
             pontoFinal: s.ponto_final || s.pontoFinal || '',
             hChegada: hC,
             toleranciaMin: Number(s.tolerancia_min ?? s.toleranciaMin ?? 0),
-            source: s.source || 'Escala Oficial / Horários',
-            _lineBoost: lineBoost
+            source: s.source || 'Escala Oficial / Horários'
           };
         }
       } else {
@@ -1167,9 +1180,19 @@
       ? '<span class="pill pill-ok" style="font-size:10px;padding:1px 7px;">✓ No Prazo</span>'
       : '<span class="pill pill-muted" style="font-size:10px;padding:1px 7px;">Aguardando Janela</span>';
 
+    const esCode = String(info.entrSaida || '').toUpperCase();
+    const esBadge = esCode === 'S'
+      ? '<span class="pill pill-warn" style="font-size:10px;padding:1px 6px;">S · Saída</span>'
+      : esCode === 'E'
+      ? '<span class="pill pill-ok" style="font-size:10px;padding:1px 6px;">E · Entrada</span>'
+      : '';
+
     return `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-        <strong style="font-size:11px;color:${info.isDelayed ? '#b91c1c' : 'var(--text)'};">Previsão de Chegada (ETA) · ${escHtml(info.linha)}</strong>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong style="font-size:11px;color:${info.isDelayed ? '#b91c1c' : 'var(--text)'};">Previsão de Chegada (ETA) · ${escHtml(info.linha)}</strong>
+          ${esBadge}
+        </div>
         ${statusBadge}
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--text);">
