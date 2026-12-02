@@ -256,10 +256,30 @@
 
   // ==================== HORÁRIOS DAS LINHAS & PREVISÃO DE ATRASO (ETA / TRÂNSITO) ====================
   const ROUTE_SCHEDULES_STORAGE_KEY = 'srt_route_schedules_v1';
+  const ETA_NOTIF_STORAGE_KEY = 'srt_eta_notifications_enabled_v1';
   let routeSchedulesCache = null;
   let routeSchedulesSearch = '';
   let etaBannerMinimized = false;
+  let etaNotificationsEnabled = (() => {
+    try { return localStorage.getItem(ETA_NOTIF_STORAGE_KEY) !== 'false'; } catch (e) { return true; }
+  })();
   const lastEtaNotifiedState = new Map();
+
+  function updateEtaNotifToggleUI() {
+    const btn = $('#btn-toggle-eta-alerts');
+    const icon = $('#btn-toggle-eta-icon');
+    const txt = $('#btn-toggle-eta-text');
+    if (icon) icon.textContent = etaNotificationsEnabled ? '🔔' : '🔕';
+    if (txt) txt.textContent = etaNotificationsEnabled ? 'Notif: ON' : 'Notif: OFF';
+    if (btn) {
+      btn.style.background = etaNotificationsEnabled ? '#dcfce7' : '';
+      btn.style.borderColor = etaNotificationsEnabled ? '#86efac' : '';
+      btn.style.color = etaNotificationsEnabled ? '#166534' : '';
+      btn.title = etaNotificationsEnabled
+        ? 'Notificações de atraso ATIVADAS (clique para desativar)'
+        : 'Notificações de atraso DESATIVADAS (clique para ativar)';
+    }
+  }
 
   function getRouteSchedules() {
     if (routeSchedulesCache) return routeSchedulesCache;
@@ -632,23 +652,25 @@
       }
     });
 
-    // Notificações na tela (toast) apenas quando entra em atraso ou piora >= 5 min
+    // Notificações na tela (toast) apenas quando ativadas e entra em atraso ou piora >= 5 min
     const nowMs = Date.now();
-    delayed.forEach(({ v, info }) => {
-      const prev = lastEtaNotifiedState.get(v.id);
-      const shouldNotify =
-        !prev ||
-        (!prev.wasDelayed) ||
-        (info.delayMin - prev.delayMin >= 5 && nowMs - prev.ts > 180000);
+    if (etaNotificationsEnabled) {
+      delayed.forEach(({ v, info }) => {
+        const prev = lastEtaNotifiedState.get(v.id);
+        const shouldNotify =
+          !prev ||
+          (!prev.wasDelayed) ||
+          (info.delayMin - prev.delayMin >= 5 && nowMs - prev.ts > 180000);
 
-      if (shouldNotify) {
-        lastEtaNotifiedState.set(v.id, { wasDelayed: true, delayMin: info.delayMin, ts: nowMs });
-        showToast(
-          `⚠️ ATRASO PREVISTO — Carro ${v.prefix} (${info.cliente || 'Linha'} · ${info.linha}): Prog. ${info.hChegada} | Previsão ${info.etaStr} (+${info.delayMin} min · ${info.reason})`,
-          'danger'
-        );
-      }
-    });
+        if (shouldNotify) {
+          lastEtaNotifiedState.set(v.id, { wasDelayed: true, delayMin: info.delayMin, ts: nowMs });
+          showToast(
+            `⚠️ ATRASO PREVISTO — Carro ${v.prefix} (${info.cliente || 'Linha'} · ${info.linha}): Prog. ${info.hChegada} | Previsão ${info.etaStr} (+${info.delayMin} min · ${info.reason})`,
+            'danger'
+          );
+        }
+      });
+    }
     vehicles.forEach((v) => {
       if (!v.etaInfo || !v.etaInfo.isDelayed) {
         lastEtaNotifiedState.set(v.id, { wasDelayed: false, delayMin: 0, ts: nowMs });
@@ -661,7 +683,7 @@
     const listEl = $('#map-eta-alert-list');
     if (!banner || !titleEl || !listEl) return;
 
-    if (delayed.length === 0) {
+    if (!etaNotificationsEnabled || delayed.length === 0) {
       banner.classList.add('hidden');
       return;
     }
@@ -4691,6 +4713,27 @@
     });
 
     // Modal de Horários das Linhas & Painel de Previsão de Atraso
+    updateEtaNotifToggleUI();
+    function setEtaNotificationsEnabled(nextVal) {
+      etaNotificationsEnabled = Boolean(nextVal);
+      try { localStorage.setItem(ETA_NOTIF_STORAGE_KEY, String(etaNotificationsEnabled)); } catch (e) {}
+      updateEtaNotifToggleUI();
+      updateMapEtaAlerts();
+      showToast(
+        etaNotificationsEnabled
+          ? '🔔 Notificações de atraso no Mapa ATIVADAS.'
+          : '🔕 Notificações de atraso no Mapa DESATIVADAS.',
+        etaNotificationsEnabled ? 'success' : 'info'
+      );
+    }
+
+    $('#btn-toggle-eta-alerts')?.addEventListener('click', () => {
+      setEtaNotificationsEnabled(!etaNotificationsEnabled);
+    });
+    $('#btn-eta-banner-mute')?.addEventListener('click', () => {
+      setEtaNotificationsEnabled(false);
+    });
+
     $('#btn-eta-banner-toggle')?.addEventListener('click', () => {
       etaBannerMinimized = !etaBannerMinimized;
       updateMapEtaAlerts();
