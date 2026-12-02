@@ -106,11 +106,17 @@ window.SRT_MAP = (function () {
       MINEBEA: 'background:#ec4899;color:#ffffff;'
     };
     const clientStyle = clientStyleMap[clientText] || 'background:#334155;color:#ffffff;';
+    const etaBadge =
+      v.etaInfo && v.etaInfo.isActive && v.etaInfo.isDelayed
+        ? `<span style="background:#dc2626;color:#ffffff;padding:1px 5px;border-radius:4px;">⏱ +${v.etaInfo.delayMin}m (${v.etaInfo.etaStr})</span>`
+        : v.etaInfo && v.etaInfo.isActive && v.etaInfo.etaStr
+        ? `<span style="background:#059669;color:#ffffff;padding:1px 5px;border-radius:4px;">✓ ${v.etaInfo.etaStr}</span>`
+        : '';
     const labelHtml =
-      clientText || speedText
+      clientText || speedText || etaBadge
         ? `<div style="margin-top:-2px;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:7px;background:#0f172a;border:1.5px solid #ffffff;color:#fff;font-size:10px;font-weight:800;font-family:'JetBrains Mono',monospace;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,0.45);">${
             clientText ? `<span style="${clientStyle}padding:1px 5px;border-radius:4px;letter-spacing:0.3px;">${clientText}</span>` : ''
-          }${speedText ? `<span style="color:#4ade80;">${speedText}</span>` : ''}</div>`
+          }${speedText ? `<span style="color:#4ade80;">${speedText}</span>` : ''}${etaBadge}</div>`
         : '';
 
     const html = `

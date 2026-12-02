@@ -96,6 +96,30 @@ async function ensureTable(sql) {
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
   `.catch(() => {});
+  await sql`ALTER TABLE vehicle_overrides ADD COLUMN IF NOT EXISTS h_partida VARCHAR(16) DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE vehicle_overrides ADD COLUMN IF NOT EXISTS h_chegada VARCHAR(16) DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE vehicle_overrides ADD COLUMN IF NOT EXISTS ponto_inicial TEXT DEFAULT '';`.catch(() => {});
+  await sql`ALTER TABLE vehicle_overrides ADD COLUMN IF NOT EXISTS ponto_final TEXT DEFAULT '';`.catch(() => {});
+
+  // Tabela oficial de Horários Programados das Linhas (Partida Ponto Inicial -> Chegada Programada)
+  await sql`
+    CREATE TABLE IF NOT EXISTS route_schedules (
+      id SERIAL PRIMARY KEY,
+      schedule_key VARCHAR(160) UNIQUE NOT NULL,
+      cliente VARCHAR(32) NOT NULL,
+      linha TEXT NOT NULL,
+      sentido VARCHAR(32) DEFAULT 'Ida',
+      carro VARCHAR(32) DEFAULT '',
+      ponto_inicial TEXT DEFAULT '',
+      h_partida VARCHAR(16) NOT NULL,
+      ponto_final TEXT DEFAULT '',
+      h_chegada VARCHAR(16) NOT NULL,
+      tolerancia_min INTEGER DEFAULT 0,
+      ativo BOOLEAN DEFAULT TRUE,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `.catch(() => {});
+  await sql`CREATE INDEX IF NOT EXISTS idx_route_schedules_cliente ON route_schedules(cliente);`.catch(() => {});
 
   // Tabela oficial de Cadastro de Motoristas (Cittati / Auttran)
   await sql`
@@ -137,6 +161,20 @@ module.exports = async function handler(req, res) {
 
     // ==================== GET: Consultar Relatório por Data ====================
     if (req.method === 'GET') {
+      if (String(req.query?.type || '').trim() === 'schedules') {
+        const scheduleRows = await sql`
+          SELECT id, schedule_key, cliente, linha, sentido, carro, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, ativo, updated_at
+          FROM route_schedules
+          ORDER BY cliente ASC, h_partida ASC, linha ASC;
+        `.catch(() => []);
+        return res.status(200).json({
+          ok: true,
+          source: 'neon_postgresql',
+          total: scheduleRows.length,
+          schedules: scheduleRows
+        });
+      }
+
       if (String(req.query?.type || '').trim() === 'drivers') {
         const driverRows = await sql`
           SELECT codigo, nome, apelido, cpf, rg, documento_obs, habilitado, avisa, uid_atual, id_cartao, pin, operadora, empregador, updated_at
@@ -212,7 +250,7 @@ module.exports = async function handler(req, res) {
       }));
 
       const overrideRows = await sql`
-        SELECT carro, cliente, linha, motorista, updated_by, updated_at
+        SELECT carro, cliente, linha, motorista, h_partida, h_chegada, ponto_inicial, ponto_final, updated_by, updated_at
         FROM vehicle_overrides
         ORDER BY carro ASC;
       `.catch(() => []);
@@ -224,6 +262,10 @@ module.exports = async function handler(req, res) {
           cliente: ov.cliente || '',
           linha: ov.linha || '',
           motorista: ov.motorista || '',
+          hPartida: ov.h_partida || '',
+          hChegada: ov.h_chegada || '',
+          pontoInicial: ov.ponto_inicial || '',
+          pontoFinal: ov.ponto_final || '',
           updatedBy: ov.updated_by || 'CCO',
           updatedAt: ov.updated_at
         };
@@ -235,6 +277,12 @@ module.exports = async function handler(req, res) {
         ORDER BY nome ASC;
       `.catch(() => []);
 
+      const scheduleRows = await sql`
+        SELECT id, schedule_key, cliente, linha, sentido, carro, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, ativo, updated_at
+        FROM route_schedules
+        ORDER BY cliente ASC, h_partida ASC, linha ASC;
+      `.catch(() => []);
+
       return res.status(200).json({
         ok: true,
         source: 'neon_postgresql',
@@ -242,7 +290,8 @@ module.exports = async function handler(req, res) {
         total: items.length,
         items,
         vehicleOverrides,
-        drivers: driverRows
+        drivers: driverRows,
+        routeSchedules: scheduleRows
       });
     }
 
@@ -265,21 +314,29 @@ module.exports = async function handler(req, res) {
         const cliente = String(body?.cliente || '').trim().toUpperCase();
         const linha = String(body?.linha || '').trim();
         const motorista = String(body?.motorista || '').trim();
+        const hPartida = String(body?.hPartida || body?.h_partida || '').trim();
+        const hChegada = String(body?.hChegada || body?.h_chegada || '').trim();
+        const pontoInicial = String(body?.pontoInicial || body?.ponto_inicial || '').trim();
+        const pontoFinal = String(body?.pontoFinal || body?.ponto_final || '').trim();
         const updatedBy = String(body?.updatedBy || 'CCO').trim();
 
-        if (clear || (!cliente && !linha && !motorista)) {
+        if (clear || (!cliente && !linha && !motorista && !hPartida && !hChegada)) {
           await sql`DELETE FROM vehicle_overrides WHERE carro = ${carro};`;
           return res.status(200).json({ ok: true, cleared: true, carro, source: 'neon_postgresql' });
         }
 
         await sql`
-          INSERT INTO vehicle_overrides (carro, cliente, linha, motorista, updated_by, updated_at)
-          VALUES (${carro}, ${cliente}, ${linha}, ${motorista}, ${updatedBy}, NOW())
+          INSERT INTO vehicle_overrides (carro, cliente, linha, motorista, h_partida, h_chegada, ponto_inicial, ponto_final, updated_by, updated_at)
+          VALUES (${carro}, ${cliente}, ${linha}, ${motorista}, ${hPartida}, ${hChegada}, ${pontoInicial}, ${pontoFinal}, ${updatedBy}, NOW())
           ON CONFLICT (carro)
           DO UPDATE SET
             cliente = EXCLUDED.cliente,
             linha = EXCLUDED.linha,
             motorista = EXCLUDED.motorista,
+            h_partida = EXCLUDED.h_partida,
+            h_chegada = EXCLUDED.h_chegada,
+            ponto_inicial = EXCLUDED.ponto_inicial,
+            ponto_final = EXCLUDED.ponto_final,
             updated_by = EXCLUDED.updated_by,
             updated_at = NOW();
         `;
@@ -287,8 +344,67 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({
           ok: true,
           source: 'neon_postgresql',
-          override: { carro, cliente, linha, motorista, updatedBy }
+          override: { carro, cliente, linha, motorista, hPartida, hChegada, pontoInicial, pontoFinal, updatedBy }
         });
+      }
+
+      // Ação 1B: Cadastrar / Atualizar Horários Programados de Linhas (route_schedules)
+      if (action === 'save_schedule' || action === 'upsert_schedules') {
+        const list = Array.isArray(body?.schedules) ? body.schedules : (body?.schedule ? [body.schedule] : [body]);
+        const valid = list.filter((s) => s && String(s.linha || '').trim() && String(s.h_partida || s.hPartida || '').trim() && String(s.h_chegada || s.hChegada || '').trim());
+        if (!valid.length) {
+          return res.status(400).json({ ok: false, error: 'Linha, Hora Ponto Inicial e Hora de Chegada obrigatórios' });
+        }
+        let savedSchedules = 0;
+        for (const s of valid) {
+          const cliente = String(s.cliente || 'HSV').trim().toUpperCase();
+          const linha = String(s.linha).trim();
+          const sentido = String(s.sentido || (linha.toUpperCase().includes('VOLTA') ? 'Volta' : 'Ida')).trim();
+          const carro = String(s.carro || '').trim();
+          const pontoInicial = String(s.ponto_inicial || s.pontoInicial || '').trim();
+          const hPartida = String(s.h_partida || s.hPartida || '').trim().slice(0, 5);
+          const pontoFinal = String(s.ponto_final || s.pontoFinal || '').trim();
+          const hChegada = String(s.h_chegada || s.hChegada || '').trim().slice(0, 5);
+          const toleranciaMin = Number(s.tolerancia_min ?? s.toleranciaMin ?? 0);
+          const ativo = s.ativo !== false;
+          const scheduleKey = String(s.schedule_key || s.scheduleKey || `${cliente}__${linha.toUpperCase().replace(/\s+/g, '_')}__${hPartida}`).slice(0, 160);
+
+          await sql`
+            INSERT INTO route_schedules (
+              schedule_key, cliente, linha, sentido, carro, ponto_inicial, h_partida, ponto_final, h_chegada, tolerancia_min, ativo, updated_at
+            ) VALUES (
+              ${scheduleKey}, ${cliente}, ${linha}, ${sentido}, ${carro}, ${pontoInicial}, ${hPartida}, ${pontoFinal}, ${hChegada}, ${toleranciaMin}, ${ativo}, NOW()
+            )
+            ON CONFLICT (schedule_key)
+            DO UPDATE SET
+              cliente = EXCLUDED.cliente,
+              linha = EXCLUDED.linha,
+              sentido = EXCLUDED.sentido,
+              carro = EXCLUDED.carro,
+              ponto_inicial = EXCLUDED.ponto_inicial,
+              h_partida = EXCLUDED.h_partida,
+              ponto_final = EXCLUDED.ponto_final,
+              h_chegada = EXCLUDED.h_chegada,
+              tolerancia_min = EXCLUDED.tolerancia_min,
+              ativo = EXCLUDED.ativo,
+              updated_at = NOW();
+          `;
+          savedSchedules++;
+        }
+        return res.status(200).json({ ok: true, source: 'neon_postgresql', savedCount: savedSchedules });
+      }
+
+      if (action === 'delete_schedule') {
+        const scheduleKey = String(body?.schedule_key || body?.scheduleKey || '').trim();
+        const id = Number(body?.id || 0);
+        if (scheduleKey) {
+          await sql`DELETE FROM route_schedules WHERE schedule_key = ${scheduleKey};`;
+        } else if (id > 0) {
+          await sql`DELETE FROM route_schedules WHERE id = ${id};`;
+        } else {
+          return res.status(400).json({ ok: false, error: 'schedule_key ou id obrigatório' });
+        }
+        return res.status(200).json({ ok: true, deleted: true });
       }
 
       // Ação 2: Excluir uma viagem específica do relatório diário

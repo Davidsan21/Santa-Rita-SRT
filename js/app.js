@@ -208,12 +208,12 @@
     return map[String(carro).trim()] || null;
   };
 
-  async function saveVehicleOverrideToNeon(carro, { cliente = '', linha = '', motorista = '', clear = false } = {}) {
+  async function saveVehicleOverrideToNeon(carro, { cliente = '', linha = '', motorista = '', hPartida = '', hChegada = '', pontoInicial = '', pontoFinal = '', clear = false } = {}) {
     const pref = String(carro || '').trim();
     if (!pref) return { ok: false, error: 'Prefixo inválido' };
 
     const overrides = { ...getVehicleOverrides() };
-    if (clear || (!cliente && !linha && !motorista)) {
+    if (clear || (!cliente && !linha && !motorista && !hPartida && !hChegada)) {
       delete overrides[pref];
     } else {
       overrides[pref] = {
@@ -221,6 +221,10 @@
         cliente: String(cliente || '').trim().toUpperCase(),
         linha: String(linha || '').trim(),
         motorista: String(motorista || '').trim(),
+        hPartida: String(hPartida || '').trim(),
+        hChegada: String(hChegada || '').trim(),
+        pontoInicial: String(pontoInicial || '').trim(),
+        pontoFinal: String(pontoFinal || '').trim(),
         updatedAt: new Date().toISOString()
       };
     }
@@ -236,6 +240,10 @@
           cliente: String(cliente || '').trim().toUpperCase(),
           linha: String(linha || '').trim(),
           motorista: String(motorista || '').trim(),
+          hPartida: String(hPartida || '').trim(),
+          hChegada: String(hChegada || '').trim(),
+          pontoInicial: String(pontoInicial || '').trim(),
+          pontoFinal: String(pontoFinal || '').trim(),
           clear
         })
       });
@@ -244,6 +252,529 @@
     } catch (err) {
       return { ok: false, error: err.message || 'Falha de rede' };
     }
+  }
+
+  // ==================== HORÁRIOS DAS LINHAS & PREVISÃO DE ATRASO (ETA / TRÂNSITO) ====================
+  const ROUTE_SCHEDULES_STORAGE_KEY = 'srt_route_schedules_v1';
+  let routeSchedulesCache = null;
+  let routeSchedulesSearch = '';
+  let etaBannerMinimized = false;
+  const lastEtaNotifiedState = new Map();
+
+  function getRouteSchedules() {
+    if (routeSchedulesCache) return routeSchedulesCache;
+    try {
+      const raw = localStorage.getItem(ROUTE_SCHEDULES_STORAGE_KEY);
+      if (raw) {
+        routeSchedulesCache = JSON.parse(raw);
+        return routeSchedulesCache;
+      }
+    } catch (e) {}
+    routeSchedulesCache = [];
+    return routeSchedulesCache;
+  }
+
+  function setRouteSchedules(list) {
+    routeSchedulesCache = Array.isArray(list) ? list : [];
+    try {
+      localStorage.setItem(ROUTE_SCHEDULES_STORAGE_KEY, JSON.stringify(routeSchedulesCache));
+    } catch (e) {}
+  }
+
+  function parseTimeToMinutes(hhmm) {
+    if (!hhmm || !String(hhmm).includes(':')) return null;
+    const parts = String(hhmm).trim().split(':').map(Number);
+    if (!Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) return null;
+    return parts[0] * 60 + parts[1];
+  }
+
+  function formatMinutesToHHMM(totalMins) {
+    const m = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(m / 60)).padStart(2, '0');
+    const mm = String(m % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function getSaoPauloNowMinutes() {
+    try {
+      const timeStr = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour12: false });
+      return parseTimeToMinutes(timeStr.slice(0, 5));
+    } catch (e) {
+      const d = new Date();
+      return d.getHours() * 60 + d.getMinutes();
+    }
+  }
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function normalizeRouteName(str) {
+    return String(str || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function findKmlRouteForSchedule(sched, v) {
+    const routes = (window.SRT_KML_DATA && window.SRT_KML_DATA.routes) || [];
+    if (!routes.length) return null;
+    const lineTarget = normalizeRouteName(sched.linha || v.linha || '');
+    const cliTarget = String(sched.cliente || v.cliente || '').toUpperCase().trim();
+    if (!lineTarget) return null;
+
+    // 1. Match exato ou quase exato no nome da rota
+    let found = routes.find((r) => {
+      const rName = normalizeRouteName(r.name);
+      const rDesc = normalizeRouteName(r.desc);
+      if (cliTarget && String(r.cliente || '').toUpperCase() !== cliTarget) return false;
+      return rName === lineTarget || rName.includes(lineTarget) || lineTarget.includes(rName) || (rDesc && lineTarget.includes(rDesc) && lineTarget.includes('VOLTA') === rName.includes('VOLTA'));
+    });
+    if (found) return found;
+
+    // 2. Match por código de rota HSV (ROTA A, ROTA B, ROTA B1, etc.) + sentido + turno
+    const isVolta = lineTarget.includes('VOLTA') || String(sched.sentido || '').toLowerCase().includes('volt');
+    const codeMatch = lineTarget.match(/ROTA\s+([A-F]1?)/);
+    if (codeMatch) {
+      const codeToken = `ROTA ${codeMatch[1]}`;
+      found = routes.find((r) => {
+        const rn = normalizeRouteName(r.name);
+        return rn.includes(codeToken) && rn.includes('VOLTA') === isVolta;
+      });
+    }
+    return found || null;
+  }
+
+  function findActiveScheduleForVehicle(v) {
+    const pref = String(v.prefix || v.carro || '').trim();
+    const ov = window.SRT_GET_VEHICLE_OVERRIDE ? window.SRT_GET_VEHICLE_OVERRIDE(pref) : null;
+    const nowMin = getSaoPauloNowMinutes();
+
+    // Prioridade 1: Horário manual definido direto no painel do carro
+    if (ov && ov.hPartida && ov.hChegada) {
+      return {
+        cliente: ov.cliente || v.cliente || '',
+        linha: ov.linha || v.linha || 'Operação Manual',
+        sentido: String(ov.linha || v.linha || '').toUpperCase().includes('VOLTA') ? 'Volta' : 'Ida',
+        pontoInicial: ov.pontoInicial || 'Ponto Inicial',
+        hPartida: ov.hPartida,
+        pontoFinal: ov.pontoFinal || (ov.cliente || v.cliente || 'Destino'),
+        hChegada: ov.hChegada,
+        toleranciaMin: 0,
+        source: 'Manual no Veículo'
+      };
+    }
+
+    // Prioridade 2: Tabela oficial de horários das linhas (Neon route_schedules)
+    const schedules = getRouteSchedules().filter((s) => s.ativo !== false);
+    const vLinha = normalizeRouteName(v.linha || '');
+    const vCli = String(v.cliente || '').trim().toUpperCase();
+
+    const candidates = schedules.filter((s) => {
+      const sCarro = String(s.carro || '').trim();
+      const sLinha = normalizeRouteName(s.linha || '');
+      const sCli = String(s.cliente || '').trim().toUpperCase();
+      if (sCarro && sCarro === pref) {
+        // Se o carro mudou de cliente manualmente ou na escala, só usa horário compatível
+        if (vCli && sCli && vCli !== sCli) return false;
+        return true;
+      }
+      if (vLinha && sLinha && (vLinha === sLinha || vLinha.includes(sLinha) || sLinha.includes(vLinha))) {
+        return !vCli || !sCli || vCli === sCli;
+      }
+      return false;
+    });
+
+    // Prioridade 3: Fallback para viagens do relatório diário de hoje
+    const dayTrips = Array.isArray(v.scaleTrips) ? v.scaleTrips : [];
+    const fallbackTrips = dayTrips
+      .filter((t) => t.hProgInicio && t.hProgFim && t.status !== 'Terminada' && t.status !== 'Cancelada')
+      .map((t) => ({
+        cliente: t.cliente || vCli,
+        linha: t.linha || v.linha || 'Linha',
+        sentido: t.sentido || t.itinerario || 'Ida',
+        pontoInicial: t.pontoInicial || 'Ponto Inicial',
+        hPartida: t.hProgInicio,
+        pontoFinal: t.pontoFinal || 'Destino',
+        hChegada: t.hProgFim,
+        toleranciaMin: 0,
+        source: 'Relatório do Dia'
+      }));
+
+    const pool = candidates.length > 0 ? candidates : fallbackTrips;
+    if (!pool.length) return null;
+
+    // Escolhe o horário que está em janela operacional agora [partida - 20m .. chegada + 90m]
+    let activeMatch = null;
+    let bestUpcoming = null;
+    let bestUpcomingDiff = Infinity;
+
+    pool.forEach((s) => {
+      const hP = s.h_partida || s.hPartida;
+      const hC = s.h_chegada || s.hChegada;
+      const startMin = parseTimeToMinutes(hP);
+      let endMin = parseTimeToMinutes(hC);
+      if (startMin === null || endMin === null) return;
+      if (endMin < startMin) endMin += 1440;
+
+      let checkNow = nowMin;
+      if (checkNow < startMin - 180) checkNow += 1440;
+
+      // Se a linha específica do veículo bate exatamente no nome, prioriza essa linha
+      const lineBoost = vLinha && normalizeRouteName(s.linha) === vLinha ? 1 : 0;
+
+      if (checkNow >= startMin - 20 && checkNow <= endMin + 90) {
+        if (!activeMatch || lineBoost > (activeMatch._lineBoost || 0)) {
+          activeMatch = {
+            cliente: s.cliente || vCli,
+            linha: s.linha,
+            sentido: s.sentido || 'Ida',
+            pontoInicial: s.ponto_inicial || s.pontoInicial || '',
+            hPartida: hP,
+            pontoFinal: s.ponto_final || s.pontoFinal || '',
+            hChegada: hC,
+            toleranciaMin: Number(s.tolerancia_min ?? s.toleranciaMin ?? 0),
+            source: s.source || 'Tabela de Horários',
+            _lineBoost: lineBoost
+          };
+        }
+      } else {
+        const diff = startMin - nowMin >= -20 ? startMin - nowMin : startMin + 1440 - nowMin;
+        if (diff < bestUpcomingDiff) {
+          bestUpcomingDiff = diff;
+          bestUpcoming = {
+            cliente: s.cliente || vCli,
+            linha: s.linha,
+            sentido: s.sentido || 'Ida',
+            pontoInicial: s.ponto_inicial || s.pontoInicial || '',
+            hPartida: hP,
+            pontoFinal: s.ponto_final || s.pontoFinal || '',
+            hChegada: hC,
+            toleranciaMin: Number(s.tolerancia_min ?? s.toleranciaMin ?? 0),
+            source: s.source || 'Tabela de Horários'
+          };
+        }
+      }
+    });
+
+    return activeMatch || bestUpcoming;
+  }
+
+  function evaluateVehicleEta(v) {
+    if (!v || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) {
+      if (v) v.etaInfo = null;
+      return null;
+    }
+    const sched = findActiveScheduleForVehicle(v);
+    if (!sched) {
+      v.etaInfo = null;
+      return null;
+    }
+
+    const startMin = parseTimeToMinutes(sched.hPartida);
+    let endMin = parseTimeToMinutes(sched.hChegada);
+    const nowMinRaw = getSaoPauloNowMinutes();
+    if (startMin === null || endMin === null || nowMinRaw === null) {
+      v.etaInfo = null;
+      return null;
+    }
+    if (endMin < startMin) endMin += 1440;
+    let nowMin = nowMinRaw;
+    if (nowMin < startMin - 180) nowMin += 1440;
+
+    // Verifica se está dentro da janela ativa de monitoramento (20 min antes até 90 min após chegada prog)
+    const isManualSchedule = sched.source === 'Manual no Veículo';
+    const isActiveWindow = nowMin >= startMin - 20 && nowMin <= endMin + 90;
+
+    // Verifica se no relatório do dia essa viagem já constou como Terminada
+    const alreadyTerminated = Array.isArray(v.scaleTrips) && v.scaleTrips.some((t) => {
+      const sameLine = normalizeRouteName(t.linha) === normalizeRouteName(sched.linha);
+      return sameLine && (t.status === 'Terminada' || t.status === 'Finalizada' || String(t.status).includes('Concluída'));
+    });
+
+    if (!isActiveWindow || alreadyTerminated) {
+      v.etaInfo = {
+        ...sched,
+        isActive: false,
+        isDelayed: false,
+        arrived: alreadyTerminated,
+        etaStr: sched.hChegada,
+        delayMin: 0,
+        distKm: null,
+        reason: alreadyTerminated ? 'Viagem concluída' : `Próxima partida às ${sched.hPartida}`
+      };
+      return v.etaInfo;
+    }
+
+    // Calcula distância real restante até o ponto final (preferência pela polilinha KML da linha)
+    let distKm = null;
+    const kmlRoute = findKmlRouteForSchedule(sched, v);
+    if (kmlRoute && Array.isArray(kmlRoute.waypoints) && kmlRoute.waypoints.length >= 2) {
+      const wps = kmlRoute.waypoints;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < wps.length; i++) {
+        const d = haversineKm(v.lat, v.lng, wps[i][0], wps[i][1]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      let remKm = bestDist;
+      for (let i = bestIdx; i < wps.length - 1; i++) {
+        remKm += haversineKm(wps[i][0], wps[i][1], wps[i + 1][0], wps[i + 1][1]);
+      }
+      distKm = Math.round(remKm * 10) / 10;
+    } else {
+      const terminals = (window.SRT_KML_DATA && window.SRT_KML_DATA.terminals) || [];
+      const cliKey = String(sched.cliente || v.cliente || '').toUpperCase().trim();
+      const term = terminals.find((t) => t.id === `POLO-${cliKey}`);
+      const isIda = !String(sched.sentido || '').toLowerCase().includes('volt');
+      if (term && isIda) {
+        distKm = Math.round(haversineKm(v.lat, v.lng, term.lat, term.lng) * 1.28 * 10) / 10;
+      } else {
+        // Sem coordenada exata do ponto de retorno: estima pela duração restante proporcional
+        const totalDur = Math.max(20, endMin - startMin);
+        const elapsed = Math.max(0, nowMin - startMin);
+        const remRatio = Math.max(0.15, 1 - elapsed / totalDur);
+        const approxTotalKm = 35;
+        distKm = Math.round(approxTotalKm * remRatio * 10) / 10;
+      }
+    }
+
+    if (distKm !== null && distKm <= 0.35) {
+      v.etaInfo = {
+        ...sched,
+        isActive: true,
+        isDelayed: false,
+        arrived: true,
+        distKm: 0,
+        etaStr: formatMinutesToHHMM(nowMin),
+        delayMin: Math.max(0, Math.round(nowMin - endMin)),
+        reason: 'Chegou ao ponto final'
+      };
+      return v.etaInfo;
+    }
+
+    // Cálculo preditivo de tempo restante considerando velocidade real / trânsito
+    let effectiveSpeed = 42;
+    let reason = 'Dentro do horário programado';
+
+    if (v.ignOn && v.speed >= 12) {
+      effectiveSpeed = Math.min(75, Math.max(12, v.speed * 0.72 + 40 * 0.28));
+      if (v.speed < 25) reason = `Trânsito lento (${v.speed} km/h)`;
+    } else if (v.ignOn && v.speed < 12) {
+      effectiveSpeed = 14;
+      reason = 'Parado no trânsito / congestionamento (0-11 km/h)';
+    } else {
+      // Ignição desligada / estacionado
+      if (nowMin >= startMin) {
+        effectiveSpeed = 38;
+        reason = 'Veículo ainda não iniciou deslocamento';
+      } else {
+        // Antes da partida programada: projeta a partir do horário de partida
+        const waitMin = Math.max(0, startMin - nowMin);
+        const travelMinBeforeStart = Math.round(((distKm || 25) / 42) * 60);
+        const etaBefore = startMin + travelMinBeforeStart;
+        const delayBefore = Math.round(etaBefore - (endMin + (sched.toleranciaMin || 0)));
+        v.etaInfo = {
+          ...sched,
+          isActive: isManualSchedule || nowMin >= startMin - 15,
+          isDelayed: delayBefore >= 3,
+          arrived: false,
+          distKm,
+          etaStr: formatMinutesToHHMM(etaBefore),
+          delayMin: delayBefore,
+          effectiveSpeed: 42,
+          reason: delayBefore >= 3 ? `Distância (${distKm} km) exige partida antecipada` : `Aguardando partida às ${sched.hPartida} (${waitMin} min)`
+        };
+        return v.etaInfo;
+      }
+    }
+
+    const departurePenalty = !v.ignOn && nowMin >= startMin ? 3 : 0;
+    const travelMin = Math.round(((distKm || 10) / effectiveSpeed) * 60) + departurePenalty;
+    const etaMin = nowMin + travelMin;
+    const delayMin = Math.round(etaMin - (endMin + (sched.toleranciaMin || 0)));
+    const isDelayed = delayMin >= 2 || (nowMin > endMin && (distKm === null || distKm > 0.35));
+
+    if (isDelayed && reason === 'Dentro do horário programado') {
+      reason = `Previsão após ${sched.hChegada} (${Math.round(effectiveSpeed)} km/h médios)`;
+    }
+
+    v.etaInfo = {
+      ...sched,
+      isActive: true,
+      isDelayed,
+      arrived: false,
+      distKm,
+      etaStr: formatMinutesToHHMM(etaMin),
+      delayMin: Math.max(0, delayMin),
+      effectiveSpeed: Math.round(effectiveSpeed),
+      reason
+    };
+    return v.etaInfo;
+  }
+
+  function updateMapEtaAlerts() {
+    if (!window.SRT_SIM || typeof window.SRT_SIM.getVehicles !== 'function') return;
+    const vehicles = window.SRT_SIM.getVehicles();
+    const delayed = [];
+
+    vehicles.forEach((v) => {
+      const info = evaluateVehicleEta(v);
+      if (info && info.isActive && info.isDelayed) {
+        delayed.push({ v, info });
+      }
+    });
+
+    // Notificações na tela (toast) apenas quando entra em atraso ou piora >= 5 min
+    const nowMs = Date.now();
+    delayed.forEach(({ v, info }) => {
+      const prev = lastEtaNotifiedState.get(v.id);
+      const shouldNotify =
+        !prev ||
+        (!prev.wasDelayed) ||
+        (info.delayMin - prev.delayMin >= 5 && nowMs - prev.ts > 180000);
+
+      if (shouldNotify) {
+        lastEtaNotifiedState.set(v.id, { wasDelayed: true, delayMin: info.delayMin, ts: nowMs });
+        showToast(
+          `⚠️ ATRASO PREVISTO — Carro ${v.prefix} (${info.cliente || 'Linha'} · ${info.linha}): Prog. ${info.hChegada} | Previsão ${info.etaStr} (+${info.delayMin} min · ${info.reason})`,
+          'danger'
+        );
+      }
+    });
+    vehicles.forEach((v) => {
+      if (!v.etaInfo || !v.etaInfo.isDelayed) {
+        lastEtaNotifiedState.set(v.id, { wasDelayed: false, delayMin: 0, ts: nowMs });
+      }
+    });
+
+    // Atualiza painel flutuante de alertas no Mapa
+    const banner = $('#map-eta-alert-banner');
+    const titleEl = $('#map-eta-alert-title');
+    const listEl = $('#map-eta-alert-list');
+    if (!banner || !titleEl || !listEl) return;
+
+    if (delayed.length === 0) {
+      banner.classList.add('hidden');
+      return;
+    }
+
+    banner.classList.remove('hidden');
+    titleEl.textContent = `PREVISÃO DE ATRASO (${delayed.length} ${delayed.length === 1 ? 'veículo' : 'veículos'})`;
+    listEl.style.display = etaBannerMinimized ? 'none' : 'flex';
+    const toggleBtn = $('#btn-eta-banner-toggle');
+    if (toggleBtn) toggleBtn.textContent = etaBannerMinimized ? 'Expandir' : 'Minimizar';
+
+    listEl.innerHTML = delayed
+      .sort((a, b) => b.info.delayMin - a.info.delayMin)
+      .map(({ v, info }) => `
+        <button type="button" class="eta-alert-row" data-vid="${escHtml(v.id)}" style="text-align:left;width:100%;padding:8px 10px;border-radius:8px;border:1px solid #fecaca;background:#fff5f5;cursor:pointer;display:flex;flex-direction:column;gap:2px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong style="font-size:12px;color:#7f1d1d;">Carro ${escHtml(v.prefix)} · ${escHtml(info.cliente)} ${escHtml(info.linha)}</strong>
+            <span style="background:#dc2626;color:#fff;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:4px;">+${info.delayMin} min</span>
+          </div>
+          <div style="font-size:11px;color:#991b1b;">
+            Prog: <strong>${escHtml(info.hChegada)}</strong> → Prev. Chegada: <strong>${escHtml(info.etaStr)}</strong>
+            ${info.distKm !== null ? ` · Faltam <strong>${info.distKm} km</strong>` : ''} · Vel: <strong>${v.speed} km/h</strong>
+          </div>
+          <div style="font-size:10.5px;color:#b91c1c;">${escHtml(info.reason)}</div>
+        </button>
+      `)
+      .join('');
+
+    listEl.querySelectorAll('.eta-alert-row').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = window.SRT_SIM.getVehicles().find((item) => item.id === btn.dataset.vid);
+        if (target) {
+          window.SRT_MAP.focusVehicle(target, onSelectVehicle);
+          onSelectVehicle(target);
+        }
+      });
+    });
+  }
+
+  function renderRouteSchedulesModalTable() {
+    const tbody = $('#route-schedules-tbody');
+    const badge = $('#sched-count-badge');
+    const all = getRouteSchedules();
+    if (badge) badge.textContent = `${all.length} horários`;
+    if (!tbody) return;
+
+    const q = routeSchedulesSearch.toLowerCase();
+    const filtered = q
+      ? all.filter((s) =>
+          String(s.cliente || '').toLowerCase().includes(q) ||
+          String(s.linha || '').toLowerCase().includes(q) ||
+          String(s.carro || '').toLowerCase().includes(q) ||
+          String(s.ponto_inicial || '').toLowerCase().includes(q) ||
+          String(s.ponto_final || '').toLowerCase().includes(q)
+        )
+      : all;
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px;">Nenhum horário encontrado.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((s) => `
+        <tr>
+          <td><span class="pill pill-info" style="font-size:10.5px;">${escHtml(s.cliente)}</span></td>
+          <td><strong>${escHtml(s.linha)}</strong></td>
+          <td class="mono">${escHtml(s.carro || '—')}</td>
+          <td>${escHtml(s.ponto_inicial || '—')}</td>
+          <td class="mono"><strong>${escHtml(s.h_partida)}</strong></td>
+          <td>${escHtml(s.ponto_final || '—')}</td>
+          <td class="mono"><strong style="color:#0284c7;">${escHtml(s.h_chegada)}</strong></td>
+          <td style="text-align:center;">
+            <div style="display:inline-flex;gap:4px;">
+              <button type="button" class="btn btn-outline btn-xs btn-edit-sched" data-key="${escHtml(s.schedule_key || '')}">Editar</button>
+              <button type="button" class="btn btn-outline btn-xs btn-del-sched" data-key="${escHtml(s.schedule_key || '')}" style="color:#dc2626;border-color:#fca5a5;">×</button>
+            </div>
+          </td>
+        </tr>
+      `)
+      .join('');
+
+    tbody.querySelectorAll('.btn-edit-sched').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const s = all.find((x) => x.schedule_key === btn.dataset.key);
+        if (!s) return;
+        $('#sched-key').value = s.schedule_key || '';
+        $('#sched-cliente').value = s.cliente || 'HSV';
+        $('#sched-linha').value = s.linha || '';
+        $('#sched-carro').value = s.carro || '';
+        $('#sched-ponto-inicial').value = s.ponto_inicial || '';
+        $('#sched-hpartida').value = s.h_partida || '';
+        $('#sched-ponto-final').value = s.ponto_final || '';
+        $('#sched-hchegada').value = s.h_chegada || '';
+      });
+    });
+
+    tbody.querySelectorAll('.btn-del-sched').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.key;
+        if (!key || !window.confirm('Remover este horário programado?')) return;
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_schedule', schedule_key: key })
+        }).catch(() => null);
+        if (res && res.ok) {
+          setRouteSchedules(getRouteSchedules().filter((x) => x.schedule_key !== key));
+          renderRouteSchedulesModalTable();
+          syncTripsWithMapSidebar(selectedReportDate);
+          showToast('Horário removido.', 'info');
+        }
+      });
+    });
   }
 
   function syncTripsWithMapSidebar(targetDate) {
@@ -318,7 +849,10 @@
       });
     }
 
-    // 3. Força a atualização IMEDIATA dos marcadores do mapa com as novas etiquetas de cliente
+    // 3. Calcula Previsão de Chegada (ETA) & Alertas de Atraso antes de desenhar marcadores
+    updateMapEtaAlerts();
+
+    // 4. Força a atualização IMEDIATA dos marcadores do mapa com as novas etiquetas e ETA
     if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
       window.SRT_MAP.updateVehicles(onSelectVehicle);
     }
@@ -384,6 +918,12 @@
         const linePart = v.linha ? ` · ${v.linha}` : v.tempo ? ` · ${v.tempo}` : '';
         const opLabel = v.cliente ? `${v.cliente}${linePart}` : v.inGarage ? 'Garagem SRT' : '[sem viagem]';
         const rightMeta = v.cnx === 0 ? 'OFFLINE' : v.ignOn ? `${v.speed} km/h` : `AVL ${v.avl}`;
+        const etaHtml =
+          v.etaInfo && v.etaInfo.isActive
+            ? v.etaInfo.isDelayed
+              ? `<div style="margin-top:4px;font-size:10.5px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:2px 6px;border-radius:4px;">⚠️ Atraso prev: ${escHtml(v.etaInfo.etaStr)} (+${v.etaInfo.delayMin}m · Prog ${escHtml(v.etaInfo.hChegada)})</div>`
+              : `<div style="margin-top:4px;font-size:10.5px;font-weight:600;color:#059669;">✓ Chegada prev: ${escHtml(v.etaInfo.etaStr)} (Prog ${escHtml(v.etaInfo.hChegada)})</div>`
+            : '';
         return `
           <button class="veh-item ${isSel ? 'selected' : ''}" data-vid="${escHtml(v.id)}">
             <div class="veh-item-top">
@@ -394,6 +934,7 @@
               <span>${escHtml(opLabel)}</span>
               <span>${v.ignOn ? 'IGN ON' : 'IGN OFF'} · ${v.sats} sats${v.tstamp ? ' · ' + escHtml(v.tstamp.slice(11, 19)) : ''}</span>
             </div>
+            ${etaHtml}
             ${alerts.length ? `<div class="veh-alerts-mini">${alerts.map((a) => `<span class="mini-tag mini-${a.severity}">${escHtml(a.label)}</span>`).join('')}</div>` : ''}
           </button>
         `;
@@ -430,6 +971,34 @@
     });
   }
 
+  function buildDrawerEtaHtml(v) {
+    const info = v && v.etaInfo ? v.etaInfo : evaluateVehicleEta(v);
+    if (!info) {
+      return '<div style="font-size:11px;color:var(--text-muted);">Sem horário programado para previsão. Preencha <strong>Hora Ponto Inicial</strong> e <strong>Chegada</strong> acima ou em <strong>Horários</strong>.</div>';
+    }
+    const statusBadge = info.arrived
+      ? '<span class="pill pill-ok" style="font-size:10px;padding:1px 7px;">✓ Concluída / No Destino</span>'
+      : info.isDelayed
+      ? `<span class="pill pill-danger" style="font-size:10px;padding:1px 7px;">⚠️ ATRASO PREVISTO (+${info.delayMin} min)</span>`
+      : info.isActive
+      ? '<span class="pill pill-ok" style="font-size:10px;padding:1px 7px;">✓ No Prazo</span>'
+      : '<span class="pill pill-muted" style="font-size:10px;padding:1px 7px;">Aguardando Janela</span>';
+
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+        <strong style="font-size:11px;color:${info.isDelayed ? '#b91c1c' : 'var(--text)'};">Previsão de Chegada (ETA) · ${escHtml(info.linha)}</strong>
+        ${statusBadge}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--text);">
+        <span>Partida Prog: <strong class="mono">${escHtml(info.hPartida)}</strong></span>
+        <span>Chegada Prog: <strong class="mono">${escHtml(info.hChegada)}</strong></span>
+        <span>Previsão Atual: <strong class="mono" style="color:${info.isDelayed ? '#dc2626' : '#059669'};">${escHtml(info.etaStr || '--:--')}</strong></span>
+        ${info.distKm !== null && info.distKm !== undefined ? `<span>Restante: <strong>${info.distKm} km</strong></span>` : ''}
+      </div>
+      <div style="font-size:10.5px;margin-top:3px;color:${info.isDelayed ? '#b91c1c' : 'var(--text-muted)'};">${escHtml(info.reason || '')} (${escHtml(info.source || '')})</div>
+    `;
+  }
+
   function renderVehicleDrawer(v) {
     const drawer = $('#vehicle-drawer');
     if (!drawer) return;
@@ -447,6 +1016,7 @@
       const dynSignal = $('#drawer-dyn-signal');
       const dynCoords = $('#drawer-dyn-coords');
       const dynGps = $('#drawer-dyn-gps');
+      const etaBox = $('#drawer-eta-box');
       const trafficLabel = !v.ignOn
         ? 'Estacionado / Ignição OFF'
         : v.speed >= 45
@@ -458,6 +1028,7 @@
       if (dynSignal) dynSignal.textContent = `${v.tstamp || v.receivedAt || '18:23'} (${v.liveSource || 'Snapshot'})`;
       if (dynCoords) dynCoords.textContent = `${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${v.avl}`;
       if (dynGps) dynGps.textContent = `${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}`;
+      if (etaBox) etaBox.innerHTML = buildDrawerEtaHtml(v);
       return;
     }
 
@@ -484,8 +1055,11 @@
     const vehOrbital = (window.SRT_GET_FICHA_ORBITAL ? window.SRT_GET_FICHA_ORBITAL(v.prefix || v.carro) : []) || [];
 
     const ov = window.SRT_GET_VEHICLE_OVERRIDE ? window.SRT_GET_VEHICLE_OVERRIDE(v.prefix || v.carro) : null;
-    const hasOv = Boolean(ov && (ov.cliente || ov.linha || ov.motorista));
+    const activeEta = v.etaInfo || evaluateVehicleEta(v);
+    const hasOv = Boolean(ov && (ov.cliente || ov.linha || ov.motorista || ov.hPartida || ov.hChegada));
     const currentCliVal = ov && ov.cliente ? ov.cliente : (v.cliente || '');
+    const curHPartida = (ov && ov.hPartida) || (activeEta && activeEta.hPartida) || '';
+    const curHChegada = (ov && ov.hChegada) || (activeEta && activeEta.hChegada) || '';
     const knownCliOptions = ['MUN', 'HSV', 'MIN', 'OI', 'TERM', 'NONE'];
     const customCliOpt =
       currentCliVal && !knownCliOptions.includes(currentCliVal.toUpperCase())
@@ -505,10 +1079,10 @@
         </div>
       </div>
 
-      <!-- EDIÇÃO RÁPIDA DE ETIQUETA / CLIENTE / LINHA NO MAPA (NEON DB) -->
-      <div class="drawer-override-box" style="margin:0 0 12px; padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);">
+      <!-- EDIÇÃO RÁPIDA DE ETIQUETA / CLIENTE / LINHA / HORÁRIOS NO MAPA (NEON DB) -->
+      <div class="drawer-override-box" style="margin:0 0 10px; padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
-          <span style="font-size:11px;font-weight:800;color:var(--primary);letter-spacing:0.3px;">✏️ ETIQUETA &amp; OPERAÇÃO NO MAPA (EDITÁVEL)</span>
+          <span style="font-size:11px;font-weight:800;color:var(--primary);letter-spacing:0.3px;">✏️ ETIQUETA, LINHA &amp; HORÁRIOS (EDITÁVEL)</span>
           <span id="drawer-override-badge" class="pill ${hasOv ? 'pill-warn' : 'pill-muted'}" style="font-size:10px;padding:1px 7px;">
             ${hasOv ? 'Editado Manualmente' : 'Automático (Escala/Auttran)'}
           </span>
@@ -529,17 +1103,31 @@
           </div>
           <div>
             <label for="drawer-edit-linha" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Linha / Rota</label>
-            <input id="drawer-edit-linha" type="text" value="${escHtml(ov && ov.linha ? ov.linha : (v.linha || ''))}" placeholder="Ex: CARMELA - MATRIZ" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+            <input id="drawer-edit-linha" type="text" value="${escHtml(ov && ov.linha ? ov.linha : (v.linha || ''))}" placeholder="Ex: ROTA A 07:00" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:flex-end;">
-          <div style="flex:1;">
-            <label for="drawer-edit-motorista" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Motorista</label>
-            <input id="drawer-edit-motorista" type="text" list="srt-drivers-datalist" value="${escHtml(ov && ov.motorista ? ov.motorista : (v.driver || v.motorista || ''))}" placeholder="Nome do motorista" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+        <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-bottom:8px;">
+          <div>
+            <label for="drawer-edit-hpartida" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Hora Ponto Inicial</label>
+            <input id="drawer-edit-hpartida" type="time" value="${escHtml(curHPartida)}" style="width:100%;padding:5px 7px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
           </div>
-          <button id="drawer-save-override-btn" type="button" class="btn btn-primary btn-xs" style="padding:7px 12px;font-weight:700;white-space:nowrap;">Salvar no Neon</button>
+          <div>
+            <label for="drawer-edit-hchegada" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Horário Chegada</label>
+            <input id="drawer-edit-hchegada" type="time" value="${escHtml(curHChegada)}" style="width:100%;padding:5px 7px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
+          </div>
+          <div>
+            <label for="drawer-edit-motorista" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Motorista</label>
+            <input id="drawer-edit-motorista" type="text" list="srt-drivers-datalist" value="${escHtml(ov && ov.motorista ? ov.motorista : (v.driver || v.motorista || ''))}" placeholder="Nome" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button id="drawer-save-override-btn" type="button" class="btn btn-primary btn-xs" style="flex:1;padding:7px 12px;font-weight:700;white-space:nowrap;">Salvar Etiqueta e Horários no Neon</button>
           <button id="drawer-clear-override-btn" type="button" class="btn btn-outline btn-xs" style="padding:7px 10px;white-space:nowrap;" title="Voltar a seguir automaticamente a escala e a Auttran">Automático</button>
         </div>
+      </div>
+
+      <div id="drawer-eta-box" style="margin:0 0 12px; padding:9px 12px; border-radius:10px; background:${activeEta && activeEta.isDelayed ? '#fef2f2' : 'var(--surface-2)'}; border:1px solid ${activeEta && activeEta.isDelayed ? '#fca5a5' : 'var(--border)'};">
+        ${buildDrawerEtaHtml(v)}
       </div>
       <div class="drawer-grid">
         <div class="kv"><span>Velocidade &amp; Trânsito na Via</span><strong id="drawer-dyn-speed" class="mono">${v.speed} km/h · ${escHtml(trafficLabel)}</strong></div>
@@ -704,8 +1292,10 @@
       const clienteVal = ($('#drawer-edit-cliente')?.value || '').trim().toUpperCase();
       const linhaVal = ($('#drawer-edit-linha')?.value || '').trim();
       const motoristaVal = ($('#drawer-edit-motorista')?.value || '').trim();
-      if (!clienteVal && !linhaVal && !motoristaVal) {
-        showToast('Selecione um Cliente ou preencha Linha/Motorista antes de salvar.', 'warn');
+      const hPartidaVal = ($('#drawer-edit-hpartida')?.value || '').trim();
+      const hChegadaVal = ($('#drawer-edit-hchegada')?.value || '').trim();
+      if (!clienteVal && !linhaVal && !motoristaVal && !hPartidaVal && !hChegadaVal) {
+        showToast('Preencha Cliente, Linha, Motorista ou Horários antes de salvar.', 'warn');
         return;
       }
 
@@ -715,17 +1305,37 @@
         cliente: clienteVal,
         linha: linhaVal,
         motorista: motoristaVal,
+        hPartida: hPartidaVal,
+        hChegada: hChegadaVal,
         clear: false
       });
+
+      // Se informou linha + partida + chegada, também salva na Tabela de Horários das Linhas no Neon
+      if (linhaVal && hPartidaVal && hChegadaVal) {
+        fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_schedule',
+            schedule: {
+              cliente: clienteVal && clienteVal !== 'NONE' ? clienteVal : (v.cliente || 'HSV'),
+              linha: linhaVal,
+              carro: String(v.prefix || v.carro),
+              h_partida: hPartidaVal,
+              h_chegada: hChegadaVal
+            }
+          })
+        }).then(() => fetchDailyReportFromNeon(selectedReportDate)).catch(() => {});
+      }
 
       syncTripsWithMapSidebar(selectedReportDate);
       drawer.dataset.currentVehicleId = '';
       renderVehicleDrawer(v);
 
       if (resp && resp.ok) {
-        showToast(`✓ Etiqueta do Carro ${v.prefix} atualizada e salva no Neon (${clienteVal === 'NONE' ? 'Sem etiqueta' : clienteVal || linhaVal})!`, 'success');
+        showToast(`✓ Dados e horários do Carro ${v.prefix} salvos no Neon!`, 'success');
       } else {
-        showToast(`Etiqueta aplicada localmente (Neon: ${resp?.error || 'erro'})`, 'warn');
+        showToast(`Aplicado localmente (Neon: ${resp?.error || 'erro'})`, 'warn');
       }
     });
 
@@ -1826,6 +2436,10 @@
         if (data && data.ok && Array.isArray(data.drivers)) {
           setDriversList(data.drivers);
           renderDriversTable();
+        }
+        if (data && data.ok && Array.isArray(data.routeSchedules)) {
+          setRouteSchedules(data.routeSchedules);
+          renderRouteSchedulesModalTable();
         }
         if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
           saveDailyReportData(dateStr, data.items);
@@ -4075,6 +4689,94 @@
       window.SRT_MAP.recenter();
       showToast('Mapa centralizado na Garagem SRT (-23.4878, -46.5010)', 'info');
     });
+
+    // Modal de Horários das Linhas & Painel de Previsão de Atraso
+    $('#btn-eta-banner-toggle')?.addEventListener('click', () => {
+      etaBannerMinimized = !etaBannerMinimized;
+      updateMapEtaAlerts();
+    });
+
+    $('#btn-route-schedules')?.addEventListener('click', async () => {
+      const modal = $('#modal-route-schedules');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      renderRouteSchedulesModalTable();
+      try {
+        const res = await fetch('/api/daily-report?type=schedules');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.schedules)) {
+            setRouteSchedules(data.schedules);
+            renderRouteSchedulesModalTable();
+          }
+        }
+      } catch (e) {}
+    });
+
+    $('#btn-close-modal-route-schedules')?.addEventListener('click', () => {
+      $('#modal-route-schedules')?.classList.add('hidden');
+    });
+
+    $('#sched-search-input')?.addEventListener('input', (e) => {
+      routeSchedulesSearch = e.target.value.trim();
+      renderRouteSchedulesModalTable();
+    });
+
+    $('#btn-reset-route-schedule-form')?.addEventListener('click', () => {
+      $('#sched-key').value = '';
+      $('#form-route-schedule')?.reset();
+    });
+
+    $('#form-route-schedule')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = $('#btn-save-route-schedule');
+      const schedule = {
+        schedule_key: $('#sched-key').value.trim(),
+        cliente: $('#sched-cliente').value.trim().toUpperCase(),
+        linha: $('#sched-linha').value.trim(),
+        carro: $('#sched-carro').value.trim(),
+        ponto_inicial: $('#sched-ponto-inicial').value.trim(),
+        h_partida: $('#sched-hpartida').value.trim(),
+        ponto_final: $('#sched-ponto-final').value.trim(),
+        h_chegada: $('#sched-hchegada').value.trim(),
+        tolerancia_min: 0
+      };
+      if (!schedule.linha || !schedule.h_partida || !schedule.h_chegada) {
+        showToast('Preencha Linha, Hora Ponto Inicial e Horário de Chegada.', 'warn');
+        return;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Salvando...';
+      }
+      try {
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save_schedule', schedule })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data?.error || 'Erro ao salvar');
+
+        const listRes = await fetch('/api/daily-report?type=schedules').catch(() => null);
+        if (listRes && listRes.ok) {
+          const ld = await listRes.json();
+          if (ld && ld.ok && Array.isArray(ld.schedules)) setRouteSchedules(ld.schedules);
+        }
+        renderRouteSchedulesModalTable();
+        $('#sched-key').value = '';
+        $('#form-route-schedule')?.reset();
+        syncTripsWithMapSidebar(selectedReportDate);
+        showToast(`✓ Horário ${schedule.linha} (${schedule.h_partida} → ${schedule.h_chegada}) salvo no Neon!`, 'success');
+      } catch (err) {
+        showToast(`Erro ao salvar horário: ${err.message}`, 'danger');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Salvar Horário';
+        }
+      }
+    });
     function updateRoutesToggleUI(visible) {
       const btnBar = $('#btn-toggle-routes-bar');
       const btnBarTxt = $('#btn-toggle-routes-bar-text');
@@ -5159,6 +5861,7 @@
     // Eventos de tick da simulação e mudança de parâmetros
     window.addEventListener('srt:sim-tick', () => {
       renderHeaderMeta();
+      updateMapEtaAlerts();
       if (activeTab === 'mapa') {
         window.SRT_MAP.updateVehicles(onSelectVehicle);
         renderMapSidebar();
