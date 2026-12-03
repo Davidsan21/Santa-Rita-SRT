@@ -4326,8 +4326,174 @@
     $('#btn-relatorio-pdf')?.addEventListener('click', () => {
       exportDailyReportPDF(selectedReportDate);
     });
+    function openFullSystemPrintReport() {
+      const dateStr = selectedReportDate || new Date().toISOString().slice(0, 10);
+      const nowStr = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      const vehicles = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
+      const schedules = getRouteSchedules() || [];
+      const drivers = getDriversList() || [];
+      const dayTrips = getDailyReportData(dateStr) || [];
+
+      const delayedVehicles = vehicles
+        .map((v) => ({ v, eta: v.etaInfo || evaluateVehicleEta(v) }))
+        .filter((item) => item.eta && item.eta.isDelayed);
+
+      const fleetRowsHtml = vehicles.map((v) => `
+        <tr>
+          <td><strong>${escHtml(v.prefix || v.carro)}</strong></td>
+          <td>${escHtml(v.cliente || '—')}</td>
+          <td>${escHtml(v.linha || '—')}</td>
+          <td>${escHtml(v.driver || v.motorista || '—')}</td>
+          <td>${v.speed || 0} km/h</td>
+          <td>${v.ignOn ? 'Ligada' : 'Desligada'}</td>
+          <td>${Number(v.odometro || 0).toLocaleString('pt-BR')} km</td>
+          <td>${escHtml(v.tstamp || v.receivedAt || '—')}</td>
+        </tr>
+      `).join('');
+
+      const delayRowsHtml = delayedVehicles.length
+        ? delayedVehicles.map(({ v, eta }) => `
+          <tr>
+            <td><strong>${escHtml(v.prefix || v.carro)}</strong></td>
+            <td>${escHtml(eta.cliente || v.cliente || '—')}</td>
+            <td>${escHtml(eta.linha || '—')} (${escHtml(eta.entrSaida || 'E')})</td>
+            <td>${escHtml(eta.hPartida || '—')}</td>
+            <td>${escHtml(eta.hChegada || '—')}</td>
+            <td><strong>${escHtml(eta.etaStr || '—')}</strong></td>
+            <td style="color:#b91c1c;font-weight:700;">+${eta.delayMin} min</td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="7" style="text-align:center;color:#64748b;">Nenhum atraso previsto no momento.</td></tr>';
+
+      const schedRowsHtml = schedules.map((s) => `
+        <tr>
+          <td>${escHtml(s.cliente || '—')}</td>
+          <td>${escHtml(s.turno || '—')}</td>
+          <td>${escHtml(s.motorista || '—')}</td>
+          <td><strong>${escHtml(s.carro || '—')}</strong></td>
+          <td>${escHtml(s.mod_veic || '—')}</td>
+          <td>${escHtml(s.entr_saida || 'E')}</td>
+          <td>${escHtml(s.linha || '—')}</td>
+          <td>${escHtml(s.ligar_ate_hor || '—')}</td>
+          <td>${escHtml(s.h_partida || '—')}</td>
+          <td>${escHtml(s.h_chegada || '—')}</td>
+        </tr>
+      `).join('');
+
+      const tripRowsHtml = dayTrips.length
+        ? dayTrips.map((t) => `
+          <tr>
+            <td><strong>${escHtml(t.carro || '—')}</strong></td>
+            <td>${escHtml(t.motorista || '—')}</td>
+            <td>${escHtml(t.cliente || '—')}</td>
+            <td>${escHtml(t.linha || t.itinerario || '—')}</td>
+            <td>${escHtml(t.hProgInicio || '—')}</td>
+            <td>${escHtml(t.hRealInicio || '—')}</td>
+            <td>${escHtml(t.hProgFim || '—')}</td>
+            <td>${escHtml(t.hRealFim || '—')}</td>
+            <td>${escHtml(t.status || '—')}</td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="9" style="text-align:center;color:#64748b;">Nenhuma viagem importada para esta data.</td></tr>';
+
+      const driverRowsHtml = drivers.map((d) => `
+        <tr>
+          <td>${escHtml(d.codigo || '—')}</td>
+          <td><strong>${escHtml(d.nome || '—')}</strong></td>
+          <td>${escHtml(d.apelido || '—')}</td>
+          <td>${escHtml(d.operadora || 'Santa Rita')}</td>
+        </tr>
+      `).join('');
+
+      const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Relatório Completo do Sistema · Santa Rita Turismo (${escHtml(dateStr)})</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 18px; font-size: 11px; }
+    h1 { font-size: 17px; margin: 0 0 4px; color: #0f172a; }
+    .meta { font-size: 11px; color: #475569; margin-bottom: 14px; }
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+    .kpi { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; background: #f8fafc; }
+    .kpi span { display: block; font-size: 10px; color: #64748b; }
+    .kpi strong { font-size: 15px; color: #0f172a; }
+    h2 { font-size: 13px; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 2px solid #0284c7; color: #0369a1; page-break-after: avoid; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; font-size: 10.5px; }
+    th { background: #f1f5f9; font-weight: 700; }
+    .notes { border: 1px solid #cbd5e1; background: #fffbeb; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; font-size: 10.5px; margin-bottom: 12px; }
+    @media print {
+      body { margin: 8mm; }
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:12px;text-align:right;">
+    <button onclick="window.print()" style="padding:7px 14px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">Imprimir / Salvar PDF</button>
+  </div>
+  <h1>Santa Rita Turismo · Relatório Completo do Sistema</h1>
+  <div class="meta">Data de referência: <strong>${escHtml(dateStr)}</strong> · Gerado em: <strong>${escHtml(nowStr)}</strong></div>
+
+  <div class="kpis">
+    <div class="kpi"><span>Veículos na Frota</span><strong>${vehicles.length}</strong></div>
+    <div class="kpi"><span>Atrasos Previstos</span><strong style="color:#b91c1c;">${delayedVehicles.length}</strong></div>
+    <div class="kpi"><span>Linhas na Escala</span><strong>${schedules.length}</strong></div>
+    <div class="kpi"><span>Viagens do Dia</span><strong>${dayTrips.length}</strong></div>
+    <div class="kpi"><span>Motoristas</span><strong>${drivers.length}</strong></div>
+  </div>
+
+  <h2>1. Previsão de Atrasos no Momento (${delayedVehicles.length})</h2>
+  <table>
+    <thead><tr><th>Carro</th><th>Cliente</th><th>Linha (E/S)</th><th>Partida</th><th>Chegada Prog.</th><th>Previsão</th><th>Atraso</th></tr></thead>
+    <tbody>${delayRowsHtml}</tbody>
+  </table>
+
+  <h2>2. Frota ao Vivo (${vehicles.length} veículos)</h2>
+  <table>
+    <thead><tr><th>Carro</th><th>Cliente</th><th>Linha</th><th>Motorista</th><th>Velocidade</th><th>Ignição</th><th>Odômetro</th><th>Último Sinal</th></tr></thead>
+    <tbody>${fleetRowsHtml}</tbody>
+  </table>
+
+  <h2>3. Escala Oficial / Horários (${schedules.length} linhas)</h2>
+  <table>
+    <thead><tr><th>Cliente</th><th>Turno</th><th>Motorista</th><th>Carro</th><th>Mod</th><th>E/S</th><th>Linha</th><th>Ligar Até</th><th>Hor. Inicial</th><th>Chegada</th></tr></thead>
+    <tbody>${schedRowsHtml}</tbody>
+  </table>
+  ${scaleNotesCache ? `<div class="notes"><strong>Observações Operacionais:</strong>\n${escHtml(scaleNotesCache)}</div>` : ''}
+
+  <h2>4. Relatório Diário de Viagens · ${escHtml(dateStr)} (${dayTrips.length})</h2>
+  <table>
+    <thead><tr><th>Carro</th><th>Motorista</th><th>Cliente</th><th>Linha</th><th>Início Prog.</th><th>Início Real</th><th>Fim Prog.</th><th>Fim Real</th><th>Status</th></tr></thead>
+    <tbody>${tripRowsHtml}</tbody>
+  </table>
+
+  <h2>5. Motoristas Cadastrados (${drivers.length})</h2>
+  <table>
+    <thead><tr><th>Código</th><th>Nome</th><th>Apelido</th><th>Operadora</th></tr></thead>
+    <tbody>${driverRowsHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+      const win = window.open('', '_blank', 'width=1100,height=800');
+      if (!win) {
+        showToast('Permita pop-ups no navegador para abrir o relatório de impressão.', 'warn');
+        return;
+      }
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { try { win.print(); } catch (e) {} }, 350);
+    }
+
     $('#btn-relatorio-print')?.addEventListener('click', () => {
       window.print();
+    });
+    $('#btn-print-full-system')?.addEventListener('click', () => {
+      openFullSystemPrintReport();
     });
     $('#btn-relatorio-sync-db')?.addEventListener('click', () => {
       syncDailyReportToNeon(selectedReportDate, true);
