@@ -2340,18 +2340,18 @@
                   <strong style="color:var(--text);font-size:13.5px;">${carroDisplay}</strong>
                   ${statusBadge}
                 </div>
-                <div style="font-size:12px;font-weight:700;color:#e2e8f0;">${escHtml(item.motorista || 'Motorista Operacional')}</div>
+                <div style="font-size:12px;font-weight:700;color:var(--text);">${escHtml(item.motorista || 'Motorista Operacional')}</div>
                 <div class="muted" style="font-size:10.5px;">${escHtml(item.tipo || 'VOLKSBUS 17.230')}</div>
               </td>
               <td>
                 <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
                   <span class="pill pill-info" style="font-size:10.5px;padding:2px 7px;font-weight:700;background:rgba(56,189,248,0.2);border:1px solid rgba(56,189,248,0.4);color:#38bdf8;">${escHtml(item.cliente)}</span>
-                  <strong style="font-size:12px;color:#f8fafc;">${escHtml(item.linha || item.itinerario)}</strong>
+                  <strong style="font-size:12px;color:var(--text);">${escHtml(item.linha || item.itinerario)}</strong>
                 </div>
                 <div style="font-size:11px;color:#94a3b8;margin-bottom:2px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(item.pontoInicial)} ➔ ${escHtml(item.pontoFinal)}">
                   ${escHtml(item.pontoInicial)} ➔ ${escHtml(item.pontoFinal)}
                 </div>
-                <span class="muted" style="font-size:10.5px;">Sentido: <strong style="color:#cbd5e1;">${escHtml(item.sentido || item.tipo || item.itinerario || 'Ida')}</strong></span>
+                <span class="muted" style="font-size:10.5px;">Sentido: <strong style="color:var(--text);">${escHtml(item.sentido || item.tipo || item.itinerario || 'Ida')}</strong></span>
               </td>
               <td>
                 <div style="font-size:11.5px;font-weight:600;color:var(--text);">${escHtml(item.garagemNome || 'Garagem SRT Cumbica (Dutra)')}</div>
