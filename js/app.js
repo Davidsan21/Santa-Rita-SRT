@@ -4536,15 +4536,18 @@
           else if (txt.includes('CUMBICA') || txt.includes('CARMELA') || txt.includes('TABOAO') || txt.includes('TABOÃO') || txt.includes('PIRATININGA') || txt.includes('MUNDIAL')) cli = 'MUN';
           if (!cli) cli = v?.cliente || '';
 
-          let motName = d ? (d.apelido || d.nome) : '';
-          if (!motName) {
-            const schedMatch = (getRouteSchedules() || []).find((s) =>
-              String(s.carro || '').trim() === carroPref &&
-              (String(s.h_partida || '').trim() === t.hProgInicio || normalizeRouteName(s.linha) === normalizeRouteName(t.linha))
-            );
-            if (schedMatch && schedMatch.motorista) motName = schedMatch.motorista;
+          let motName = '';
+          const schedMatch = (getRouteSchedules() || []).find((s) =>
+            String(s.carro || '').trim() === carroPref &&
+            (String(s.h_partida || '').trim() === t.hProgInicio || normalizeRouteName(s.linha) === normalizeRouteName(t.linha))
+          );
+          if (schedMatch && schedMatch.motorista) {
+            motName = schedMatch.motorista;
+          } else if (v && (v.driver || v.motorista)) {
+            motName = v.driver || v.motorista;
+          } else {
+            motName = `Cod ${t.mmotorista || ''}`;
           }
-          if (!motName) motName = v ? (v.driver || v.motorista || `Cod ${t.mmotorista || ''}`) : `Cod ${t.mmotorista || ''}`;
 
           return {
             ...t,
