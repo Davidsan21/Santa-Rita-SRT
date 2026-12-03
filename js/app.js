@@ -4541,22 +4541,33 @@
         saveDailyReportData(dateStr, mapped);
         syncDailyReportToNeon(dateStr, true, { fileName: 'auttran_viagens_do_dia', fileSize: mapped.length }).catch(() => {});
 
-        // Atualiza também a Escala Oficial (route_schedules) com os carros, motoristas e horários da Auttran
+        // Atualiza também a Escala Oficial (route_schedules) casando com as linhas existentes para não duplicar
+        const existingScheds = getRouteSchedules() || [];
         const schedPayload = mapped
           .filter((t) => t.linha && t.hProgInicio)
-          .map((t) => ({
-            schedule_key: `AUTTRAN__${(t.cliente || 'GERAL').toUpperCase()}__${t.carro}__${normalizeRouteName(t.linha).replace(/\s+/g, '_')}__${t.hProgInicio}`,
-            cliente: (t.cliente || 'GERAL').toUpperCase(),
-            turno: t.tabname || '',
-            linha: t.linha,
-            sentido: t.sentido || 'Ida',
-            carro: t.carro,
-            motorista: t.motorista || '',
-            entr_saida: String(t.sentido || '').toLowerCase().includes('volt') ? 'S' : 'E',
-            h_partida: t.hProgInicio,
-            h_chegada: t.hProgFim || '',
-            tolerancia_min: 0
-          }));
+          .map((t) => {
+            const esCode = String(t.sentido || '').toLowerCase().includes('volt') ? 'S' : 'E';
+            const cliCode = (t.cliente || 'GERAL').toUpperCase();
+            const existing = existingScheds.find((s) =>
+              (String(s.carro || '').trim() === String(t.carro || '').trim() && String(s.h_partida || '').trim() === t.hProgInicio) ||
+              (String(s.cliente || '').toUpperCase() === cliCode && normalizeRouteName(s.linha) === normalizeRouteName(t.linha) && String(s.h_partida || '').trim() === t.hProgInicio)
+            );
+            return {
+              schedule_key: existing ? existing.schedule_key : `AUTTRAN__${cliCode}__${t.carro}__${normalizeRouteName(t.linha).replace(/\s+/g, '_')}__${t.hProgInicio}`,
+              cliente: existing ? existing.cliente : cliCode,
+              turno: existing ? (existing.turno || t.tabname || '') : (t.tabname || ''),
+              linha: existing ? existing.linha : t.linha,
+              sentido: t.sentido || 'Ida',
+              carro: t.carro,
+              motorista: t.motorista || (existing ? existing.motorista : ''),
+              mod_veic: existing ? (existing.mod_veic || '') : '',
+              entr_saida: existing ? (existing.entr_saida || esCode) : esCode,
+              ligar_ate_hor: existing ? (existing.ligar_ate_hor || '') : '',
+              h_partida: t.hProgInicio,
+              h_chegada: t.hProgFim || (existing ? existing.h_chegada : '') || '',
+              tolerancia_min: existing ? Number(existing.tolerancia_min || 0) : 0
+            };
+          });
         if (schedPayload.length > 0) {
           fetch('/api/daily-report', {
             method: 'POST',
