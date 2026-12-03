@@ -118,19 +118,30 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ ok: true, carro, count: 0, points: [] });
       }
 
-      const replay = await postAuttran('/cdfmodules/mapabox.php?f=nlpback', {
-        op: 'mapaboxnlpback',
-        sid,
-        city: 'SANTARITATURISMO',
-        userid: '8',
-        username: 'David.santos',
-        carros: targetIdveic,
-        fromdate: String(fromMs),
-        todate: String(toMs),
-        reverse: '0'
-      });
+      const allRaw = [];
+      let cursorFrom = fromMs;
+      for (let page = 0; page < 6 && cursorFrom < toMs; page++) {
+        const replay = await postAuttran('/cdfmodules/mapabox.php?f=nlpback', {
+          op: 'mapaboxnlpback',
+          sid,
+          city: 'SANTARITATURISMO',
+          userid: '8',
+          username: 'David.santos',
+          carros: targetIdveic,
+          fromdate: String(cursorFrom),
+          todate: String(toMs),
+          reverse: '0'
+        });
+        const chunk = Array.isArray(replay?.data) ? replay.data : [];
+        if (chunk.length === 0) break;
+        allRaw.push(...chunk);
+        if (chunk.length < 500) break;
+        const lastUnix = Number(chunk[chunk.length - 1]?.unix || 0);
+        if (!lastUnix || lastUnix <= cursorFrom) break;
+        cursorFrom = lastUnix + 1000;
+      }
 
-      const points = (replay?.data || []).map((p) => {
+      const points = allRaw.map((p) => {
         const dt = String(p.dia || '');
         const [dPart = startD, tPart = '00:00:00'] = dt.split(' ');
         const [yy, mm, dd] = dPart.split('-');
