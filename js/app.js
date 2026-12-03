@@ -4525,23 +4525,34 @@
 
         const mapped = data.trips.map((t) => {
           const v = vehicles.find((x) => String(x.idveic) === String(t.idveic));
-          const d = drivers.find((x) => String(x.codigo) === String(t.mmotorista));
+          const carroPref = v ? String(v.prefix || v.carro) : String(t.idveic || '');
+          const d = drivers.find((x) => String(x.codigo).trim() === String(t.mmotorista).trim());
           const txt = `${t.linha} ${t.tabname}`.toUpperCase();
-          let cli = v?.cliente || '';
-          if (!cli) {
-            if (txt.includes('ROTA') || txt.includes('HSV')) cli = 'HSV';
-            else if (txt.includes('PRIMAVERA') || txt.includes('PIMENTAS') || txt.includes('GOPOUVA') || txt.includes('MINEBEA')) cli = 'MIN';
-            else if (txt.includes('KEMEL') || txt.includes('FERRAZ') || txt.includes('OWENS')) cli = 'OI';
-            else if (txt.includes('TERMACO') || txt.includes('GUARULHOS')) cli = 'TERM';
-            else if (txt.includes('CUMBICA') || txt.includes('TABOAO') || txt.includes('PIRATININGA') || txt.includes('MUNDIAL')) cli = 'MUN';
+          let cli = '';
+          if (txt.includes('ROTA') || txt.includes('HSV')) cli = 'HSV';
+          else if (txt.includes('TRANSFER') || txt.includes('PRIMAVERA') || txt.includes('PIMENTAS') || txt.includes('GOPOUVA') || txt.includes('MINEBEA') || txt.includes('MINIBEA')) cli = 'MIN';
+          else if (txt.includes('SAO MIGUEL') || txt.includes('SÃO MIGUEL') || txt.includes('SAO_MI') || txt.includes('SÃO_MI') || txt.includes('KEMEL') || txt.includes('FERRAZ') || txt.includes('OWENS')) cli = 'OI';
+          else if (txt.includes('TERMACO') || txt.includes('GUARULHOS')) cli = 'TERM';
+          else if (txt.includes('CUMBICA') || txt.includes('CARMELA') || txt.includes('TABOAO') || txt.includes('TABOÃO') || txt.includes('PIRATININGA') || txt.includes('MUNDIAL')) cli = 'MUN';
+          if (!cli) cli = v?.cliente || '';
+
+          let motName = d ? (d.apelido || d.nome) : '';
+          if (!motName) {
+            const schedMatch = (getRouteSchedules() || []).find((s) =>
+              String(s.carro || '').trim() === carroPref &&
+              (String(s.h_partida || '').trim() === t.hProgInicio || normalizeRouteName(s.linha) === normalizeRouteName(t.linha))
+            );
+            if (schedMatch && schedMatch.motorista) motName = schedMatch.motorista;
           }
+          if (!motName) motName = v ? (v.driver || v.motorista || `Cod ${t.mmotorista || ''}`) : `Cod ${t.mmotorista || ''}`;
+
           return {
             ...t,
             id: t.tripId,
-            carro: v ? String(v.prefix || v.carro) : String(t.idveic || ''),
+            carro: carroPref,
             placa: v ? (v.placa || '') : '',
             tipo: 'Escala Auttran',
-            motorista: d ? (d.apelido || d.nome) : (v ? (v.driver || v.motorista || '') : `Cod ${t.mmotorista || ''}`),
+            motorista: motName,
             cliente: cli || '',
             garagemNome: 'Garagem SRT Cumbica (Dutra)',
             garagemSaidaProg: '',
