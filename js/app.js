@@ -4506,6 +4506,68 @@
       setTimeout(() => { try { win.print(); } catch (e) {} }, 350);
     }
 
+    async function syncAuttranDailyTrips(targetDate, silent = false) {
+      const dateStr = targetDate || selectedReportDate || new Date().toISOString().slice(0, 10);
+      const btn = $('#btn-relatorio-sync-auttran');
+      if (btn && !silent) {
+        btn.disabled = true;
+        btn.textContent = 'Sincronizando...';
+      }
+      try {
+        const res = await fetch(`/api/auttran-trips?date=${encodeURIComponent(dateStr)}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !Array.isArray(data.trips)) {
+          if (!silent) showToast(data?.error || 'Não foi possível buscar viagens da Auttran.', 'warn');
+          return false;
+        }
+        const vehicles = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
+        const drivers = getDriversList() || [];
+
+        const mapped = data.trips.map((t) => {
+          const v = vehicles.find((x) => String(x.idveic) === String(t.idveic));
+          const d = drivers.find((x) => String(x.codigo) === String(t.mmotorista));
+          const txt = `${t.linha} ${t.tabname}`.toUpperCase();
+          let cli = v?.cliente || '';
+          if (!cli) {
+            if (txt.includes('ROTA') || txt.includes('HSV')) cli = 'HSV';
+            else if (txt.includes('PRIMAVERA') || txt.includes('PIMENTAS') || txt.includes('GOPOUVA') || txt.includes('MINEBEA')) cli = 'MIN';
+            else if (txt.includes('KEMEL') || txt.includes('FERRAZ') || txt.includes('OWENS')) cli = 'OI';
+            else if (txt.includes('TERMACO') || txt.includes('GUARULHOS')) cli = 'TERM';
+            else if (txt.includes('CUMBICA') || txt.includes('TABOAO') || txt.includes('PIRATININGA') || txt.includes('MUNDIAL')) cli = 'MUN';
+          }
+          return {
+            ...t,
+            carro: v ? String(v.prefix || v.carro) : String(t.idveic),
+            placa: v ? (v.placa || '') : '',
+            motorista: d ? (d.apelido || d.nome) : (v ? (v.driver || v.motorista || '') : `Cod ${t.mmotorista}`),
+            cliente: cli,
+            garagemNome: 'Garagem SRT Cumbica (Dutra)',
+            conformidade: t.status === 'Terminada' ? 'Pontual' : 'Em andamento'
+          };
+        });
+
+        saveDailyReportData(dateStr, mapped);
+        syncDailyReportToNeon(dateStr, true, { fileName: 'auttran_viagens_do_dia', fileSize: mapped.length }).catch(() => {});
+        renderDailyReportView(false);
+        syncTripsWithMapSidebar(dateStr);
+        if (!silent) {
+          showToast(`✓ ${mapped.length} viagens de ${dateStr} sincronizadas direto da Auttran!`, 'success');
+        }
+        return true;
+      } catch (err) {
+        if (!silent) showToast(`Erro ao sincronizar Auttran: ${err.message}`, 'danger');
+        return false;
+      } finally {
+        if (btn && !silent) {
+          btn.disabled = false;
+          btn.textContent = 'Sincronizar Auttran';
+        }
+      }
+    }
+
+    $('#btn-relatorio-sync-auttran')?.addEventListener('click', () => {
+      syncAuttranDailyTrips(selectedReportDate, false);
+    });
     $('#btn-relatorio-print')?.addEventListener('click', () => {
       window.print();
     });
