@@ -1327,16 +1327,91 @@
       .join('');
 
     drawer.innerHTML = `
-      <div class="drawer-header">
-        <div>
-          <h3>Carro ${escHtml(v.prefix)} <small class="muted">(idveic ${v.idveic} · Chapa ${escHtml(v.chapa)})</small></h3>
-          <span id="drawer-header-sub" class="muted">${escHtml(v.operadora)} · ${v.cliente ? `Cliente ${escHtml(v.cliente)}${v.linha ? ` · ${escHtml(v.linha)}` : ''} (${escHtml(v.tipo)} ${escHtml(v.tempo)})` : escHtml(v.tipo)}</span>
-          <div id="drawer-street-name" class="muted" style="font-size:11.5px;margin-top:3px;">Localizando via atual...</div>
+      <div class="drawer-header" style="align-items:flex-start;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          <div style="width:38px;height:38px;border-radius:10px;background:#0284c7;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 6px rgba(2,132,199,0.28);">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="4" y="3" width="16" height="14" rx="3"/>
+              <path d="M4 11h16M8 17v2M16 17v2"/>
+              <circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>
+            </svg>
+          </div>
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
+              <h3 style="margin:0;font-size:16px;font-weight:800;">${escHtml(v.prefix)}</h3>
+              <small class="muted" style="font-size:11px;">idveic ${v.idveic} · Chapa ${escHtml(v.chapa)}</small>
+            </div>
+            <div id="drawer-header-sub" class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${escHtml(v.prefix)} · ${v.cliente ? `${escHtml(v.cliente)}${v.linha ? ` · ${escHtml(v.linha)}` : ''}` : 'Sem viagem'} · ${v.capac || 0} lugares
+            </div>
+            <div id="drawer-street-name" class="muted" style="font-size:11px;margin-top:2px;">Localizando via atual...</div>
+          </div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
           <a href="${svUrl}" target="_blank" rel="noopener" class="btn btn-outline btn-xs">Street View</a>
           <button id="drawer-close" class="icon-btn" title="Fechar">&times;</button>
         </div>
+      </div>
+
+      <!-- LISTA LIMPA DE DADOS DO VEÍCULO (ESTILO CARTÃO OPERACIONAL) -->
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 12px;margin-bottom:10px;font-size:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Operadora</span>
+          <strong>${escHtml(v.operadora || 'Santa Rita')}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Tipo de viagem</span>
+          <strong style="color:${v.cliente ? 'var(--text)' : 'var(--text-muted)'};">${v.cliente ? escHtml(v.tipo || 'linha') : 'Sem viagem'}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Status leitor</span>
+          <strong>atuado há ${escHtml(v.leitor || 'N/R')}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Passageiros</span>
+          <strong>${v.passageiros > 0 ? `${v.passageiros}/${v.capac}` : `Nenhum (${v.passageiros}/${v.capac})`}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Velocidade</span>
+          <strong id="drawer-dyn-speed" class="mono">${v.speed} km/h · ${escHtml(trafficLabel)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Motor / ignição</span>
+          <strong>${v.motor ? 'Ligado' : 'Desligado'} / ${v.ignicao ? 'ligada' : 'desligada'}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Voltagem</span>
+          <strong class="mono">${v.bat || 0} V</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">Odômetro</span>
+          <strong class="mono">${v.odometro.toLocaleString('pt-BR')} km</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">GPS</span>
+          <div style="text-align:right;">
+            <div><span style="color:${v.gps ? '#16a34a' : '#dc2626'};">●</span> <strong>${v.gps ? 'Ativo' : 'Inativo'}</strong></div>
+            <div id="drawer-dyn-gps" class="muted" style="font-size:10.5px;">${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span class="muted">GPRS</span>
+          <div style="text-align:right;">
+            <div><span style="color:${v.cnx ? '#16a34a' : '#dc2626'};">●</span> <strong>${v.cnx ? 'Online' : 'Offline'}</strong></div>
+            <div id="drawer-dyn-signal" class="muted mono" style="font-size:10.5px;">${escHtml(v.tstamp || v.receivedAt || '18:23')} (${escHtml(v.liveSource || 'Snapshot')})</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:6px 0;">
+          <span class="muted">Coordenadas / IMEI</span>
+          <div style="text-align:right;">
+            <div id="drawer-dyn-coords" class="mono" style="font-size:11px;font-weight:700;">${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${escHtml(v.avl)}</div>
+            <div class="muted mono" style="font-size:10px;">${escHtml(v.imei)} · ${escHtml(v.chip)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="drawer-eta-box" style="margin:0 0 10px; padding:9px 12px; border-radius:10px; background:${activeEta && activeEta.isDelayed ? '#fef2f2' : 'var(--surface-2)'}; border:1px solid ${activeEta && activeEta.isDelayed ? '#fca5a5' : 'var(--border)'};">
+        ${buildDrawerEtaHtml(v)}
       </div>
 
       <!-- EDIÇÃO RÁPIDA DE ETIQUETA / CLIENTE / LINHA / HORÁRIOS NO MAPA (NEON DB) -->
@@ -1394,17 +1469,6 @@
         </div>
       </div>
 
-      <div id="drawer-eta-box" style="margin:0 0 12px; padding:9px 12px; border-radius:10px; background:${activeEta && activeEta.isDelayed ? '#fef2f2' : 'var(--surface-2)'}; border:1px solid ${activeEta && activeEta.isDelayed ? '#fca5a5' : 'var(--border)'};">
-        ${buildDrawerEtaHtml(v)}
-      </div>
-      <div class="drawer-grid">
-        <div class="kv"><span>Velocidade &amp; Trânsito na Via</span><strong id="drawer-dyn-speed" class="mono">${v.speed} km/h · ${escHtml(trafficLabel)}</strong></div>
-        <div class="kv"><span>Último Sinal / Origem</span><strong id="drawer-dyn-signal" class="mono">${escHtml(v.tstamp || v.receivedAt || '18:23')} (${escHtml(v.liveSource || 'Snapshot')})</strong></div>
-        <div class="kv"><span>Coordenadas / Status AVL</span><strong id="drawer-dyn-coords" class="mono">${v.lat.toFixed(4)}, ${v.lng.toFixed(4)} · AVL ${escHtml(v.avl)}</strong></div>
-        <div class="kv"><span>GPS (Sats / HDOP / SOQ)</span><strong id="drawer-dyn-gps">${v.sats} sats · HDOP ${v.hdop} · SOQ ${v.soq}</strong></div>
-        <div class="kv"><span>Odômetro / Capacidade</span><strong>${v.odometro.toLocaleString('pt-BR')} km · Passag. ${v.passageiros}/${v.capac}</strong></div>
-        <div class="kv"><span>IMEI / ICCID (${escHtml(v.chip)})</span><strong class="mono" style="font-size:11px;">${escHtml(v.imei)}<br>${escHtml(v.iccid)}</strong></div>
-      </div>
       <div class="suntech-box">
         <div class="suntech-title">Entradas &amp; Telemetria (${escHtml(v.debug)} · Leitor ${escHtml(v.leitor)})</div>
         <div class="suntech-bits">
