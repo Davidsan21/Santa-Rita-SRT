@@ -1414,61 +1414,6 @@
         ${buildDrawerEtaHtml(v)}
       </div>
 
-      <!-- EDIÇÃO RÁPIDA DE ETIQUETA / CLIENTE / LINHA / HORÁRIOS NO MAPA (NEON DB) -->
-      <div class="drawer-override-box" style="margin:0 0 10px; padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
-          <span style="font-size:11px;font-weight:800;color:var(--primary);letter-spacing:0.3px;">✏️ ETIQUETA, LINHA &amp; HORÁRIOS (EDITÁVEL)</span>
-          <span id="drawer-override-badge" class="pill ${hasOv ? 'pill-warn' : 'pill-muted'}" style="font-size:10px;padding:1px 7px;">
-            ${hasOv ? 'Editado Manualmente' : 'Automático (Escala/Auttran)'}
-          </span>
-        </div>
-        <div style="display:grid;grid-template-columns:135px 1fr;gap:8px;margin-bottom:8px;">
-          <div>
-            <label for="drawer-edit-cliente" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Cliente (Etiqueta)</label>
-            <select id="drawer-edit-cliente" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;">
-              <option value="">-- Selecione --</option>
-              <option value="MUN" ${currentCliVal.toUpperCase() === 'MUN' ? 'selected' : ''}>MUN (Mundial)</option>
-              <option value="HSV" ${currentCliVal.toUpperCase() === 'HSV' ? 'selected' : ''}>HSV</option>
-              <option value="MIN" ${currentCliVal.toUpperCase() === 'MIN' || currentCliVal.toUpperCase() === 'MINEBEA' ? 'selected' : ''}>MIN (Minebea)</option>
-              <option value="OI" ${currentCliVal.toUpperCase() === 'OI' ? 'selected' : ''}>OI</option>
-              <option value="TERM" ${currentCliVal.toUpperCase() === 'TERM' || currentCliVal.toUpperCase() === 'TERMACO' ? 'selected' : ''}>TERM (Termaco)</option>
-              <option value="NONE" ${currentCliVal.toUpperCase() === 'NONE' ? 'selected' : ''}>Sem etiqueta</option>
-              ${customCliOpt}
-            </select>
-          </div>
-          <div>
-            <label for="drawer-edit-linha" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Linha / Rota</label>
-            <input id="drawer-edit-linha" type="text" list="srt-schedules-datalist" value="${escHtml(ov && ov.linha ? ov.linha : (v.linha || ''))}" placeholder="Ex: ROTA A 07:00" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
-          </div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-bottom:8px;">
-          <div>
-            <label for="drawer-edit-hpartida" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Hora Ponto Inicial</label>
-            <input id="drawer-edit-hpartida" type="time" value="${escHtml(curHPartida)}" style="width:100%;padding:5px 7px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
-          </div>
-          <div>
-            <label for="drawer-edit-hchegada" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Horário Chegada</label>
-            <input id="drawer-edit-hchegada" type="time" value="${escHtml(curHChegada)}" style="width:100%;padding:5px 7px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:700;" />
-          </div>
-          <div>
-            <label for="drawer-edit-motorista" style="display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Motorista</label>
-            <input id="drawer-edit-motorista" type="text" list="srt-drivers-datalist" value="${escHtml(ov && ov.motorista ? ov.motorista : (v.driver || v.motorista || ''))}" placeholder="Nome" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;" />
-          </div>
-        </div>
-        <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button id="drawer-save-override-btn" type="button" class="btn btn-primary btn-xs" style="flex:1;padding:7px 12px;font-weight:700;white-space:nowrap;">Salvar Etiqueta e Horários no Neon</button>
-          <button id="drawer-clear-override-btn" type="button" class="btn btn-outline btn-xs" style="padding:7px 10px;white-space:nowrap;" title="Voltar a seguir automaticamente a escala e a Auttran">Automático</button>
-        </div>
-        <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:10.5px;font-weight:700;color:var(--text-muted);white-space:nowrap;">🔄 Trocar Prefixo na Escala:</span>
-          <select id="drawer-swap-target-carro" style="flex:1;min-width:130px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:11.5px;font-weight:700;">
-            <option value="">-- Novo carro --</option>
-            ${fleetOptionsHtml}
-          </select>
-          <button id="drawer-swap-carro-btn" type="button" class="btn btn-outline btn-xs" style="padding:5px 10px;font-weight:700;color:#0284c7;border-color:#7dd3fc;white-space:nowrap;" title="Transfere a operação, etiqueta, horários e viagens pendentes de hoje para o carro escolhido">Trocar Carro</button>
-        </div>
-      </div>
-
       <div class="suntech-box">
         <div class="suntech-title">Entradas &amp; Telemetria (${escHtml(v.debug)} · Leitor ${escHtml(v.leitor)})</div>
         <div class="suntech-bits">
