@@ -4537,11 +4537,21 @@
           }
           return {
             ...t,
-            carro: v ? String(v.prefix || v.carro) : String(t.idveic),
+            id: t.tripId,
+            carro: v ? String(v.prefix || v.carro) : String(t.idveic || ''),
             placa: v ? (v.placa || '') : '',
-            motorista: d ? (d.apelido || d.nome) : (v ? (v.driver || v.motorista || '') : `Cod ${t.mmotorista}`),
-            cliente: cli,
+            tipo: 'Escala Auttran',
+            motorista: d ? (d.apelido || d.nome) : (v ? (v.driver || v.motorista || '') : `Cod ${t.mmotorista || ''}`),
+            cliente: cli || '',
             garagemNome: 'Garagem SRT Cumbica (Dutra)',
+            garagemSaidaProg: '',
+            garagemSaidaReal: '',
+            transladoMin: '',
+            pontoInicial: '',
+            pontoFinal: '',
+            encerramentoProg: t.hProgFim || '',
+            encerramentoReal: t.hRealFim || '',
+            tempoTotal: t.tempoViagem || '',
             conformidade: t.status === 'Terminada' ? 'Pontual' : 'Em andamento'
           };
         });
