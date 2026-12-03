@@ -389,6 +389,38 @@
     return found || null;
   }
 
+  function getLegCompletionKey(sched, v) {
+    const pref = String(v?.prefix || v?.carro || sched?.carro || '').trim();
+    const linha = normalizeRouteName(sched?.linha || '');
+    const es = String(sched?.entrSaida || sched?.entr_saida || 'E').toUpperCase();
+    const hp = String(sched?.hPartida || sched?.h_partida || '').trim();
+    return `${pref}__${linha}__${es}__${hp}`;
+  }
+
+  function getCompletedLegsMap() {
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      const raw = JSON.parse(localStorage.getItem('srt_completed_legs_v1') || '{}');
+      if (raw && raw.date === today && raw.legs && typeof raw.legs === 'object') {
+        return raw.legs;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function markLegCompleted(sched, v, nowMin) {
+    const today = new Date().toISOString().slice(0, 10);
+    const key = getLegCompletionKey(sched, v);
+    const legs = getCompletedLegsMap();
+    if (!legs[key]) {
+      legs[key] = { at: formatMinutesToHHMM(nowMin) };
+      try {
+        localStorage.setItem('srt_completed_legs_v1', JSON.stringify({ date: today, legs }));
+      } catch (e) {}
+    }
+    return legs[key];
+  }
+
   function findActiveScheduleForVehicle(v) {
     const pref = String(v.prefix || v.carro || '').trim();
     const ov = window.SRT_GET_VEHICLE_OVERRIDE ? window.SRT_GET_VEHICLE_OVERRIDE(pref) : null;
@@ -471,8 +503,14 @@
       const lineBoost = vLinha && normalizeRouteName(s.linha) === vLinha ? 10000 : 0;
 
       if (checkNow >= startMin - 45 && checkNow <= endMin + 60) {
+        const esCode = String(s.entr_saida || s.entrSaida || 'E').toUpperCase();
+        const legKey = getLegCompletionKey({ linha: s.linha, entrSaida: esCode, hPartida: hP }, v);
+        const isDone = Boolean(getCompletedLegsMap()[legKey]);
         let phaseScore = 0;
-        if (checkNow >= startMin && checkNow <= endMin) {
+        if (isDone) {
+          // Perna já finalizada no ponto final: cede espaço para a próxima perna (ex.: Saída S)
+          phaseScore = -5000 + startMin;
+        } else if (checkNow >= startMin && checkNow <= endMin) {
           // Em andamento agora: prioriza a partida mais recente (ex.: S 07:00 sobre E 05:10)
           phaseScore = 5000 + startMin;
         } else if (checkNow < startMin) {
@@ -572,11 +610,13 @@
     const isManualSchedule = sched.source === 'Manual no Veículo';
     const isActiveWindow = nowMin >= startMin - 20 && nowMin <= endMin + 90;
 
-    // Verifica se no relatório do dia essa viagem já constou como Terminada
-    const alreadyTerminated = Array.isArray(v.scaleTrips) && v.scaleTrips.some((t) => {
+    // Verifica se no relatório do dia essa viagem já constou como Terminada ou se já chegou no ponto final hoje
+    const esLabel = String(sched.entrSaida || 'E').toUpperCase() === 'S' ? 'Saída (S)' : 'Entrada (E)';
+    const doneRec = getCompletedLegsMap()[getLegCompletionKey(sched, v)];
+    const alreadyTerminated = Boolean(doneRec) || (Array.isArray(v.scaleTrips) && v.scaleTrips.some((t) => {
       const sameLine = normalizeRouteName(t.linha) === normalizeRouteName(sched.linha);
       return sameLine && (t.status === 'Terminada' || t.status === 'Finalizada' || String(t.status).includes('Concluída'));
-    });
+    }));
 
     if (!isActiveWindow || alreadyTerminated) {
       v.etaInfo = {
@@ -584,10 +624,14 @@
         isActive: false,
         isDelayed: false,
         arrived: alreadyTerminated,
-        etaStr: sched.hChegada,
+        etaStr: doneRec ? doneRec.at : sched.hChegada,
         delayMin: 0,
         distKm: null,
-        reason: alreadyTerminated ? 'Viagem concluída' : `Próxima partida às ${sched.hPartida}`
+        reason: doneRec
+          ? `${esLabel} finalizada no ponto final às ${doneRec.at}`
+          : alreadyTerminated
+          ? `${esLabel} concluída`
+          : `Próxima partida às ${sched.hPartida}`
       };
       return v.etaInfo;
     }
@@ -629,15 +673,16 @@
     }
 
     if (distKm !== null && distKm <= 0.35) {
+      const done = markLegCompleted(sched, v, nowMin);
       v.etaInfo = {
         ...sched,
-        isActive: true,
+        isActive: false,
         isDelayed: false,
         arrived: true,
         distKm: 0,
-        etaStr: formatMinutesToHHMM(nowMin),
+        etaStr: done.at,
         delayMin: Math.max(0, Math.round(nowMin - endMin)),
-        reason: 'Chegou ao ponto final'
+        reason: `${esLabel} finalizada no ponto final às ${done.at}`
       };
       return v.etaInfo;
     }
