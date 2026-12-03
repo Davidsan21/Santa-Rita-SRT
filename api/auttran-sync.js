@@ -151,7 +151,7 @@ module.exports = async function handler(req, res) {
         receivedAt: nowTime
       }));
 
-    // Gravação automática assíncrona no Neon Postgres e checagem de excesso de velocidade
+    // Gravação automática de excesso de velocidade (telemetry_history desativado no Neon para manter banco leve)
     const defaultNeonUrl =
       'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
     const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || defaultNeonUrl;
@@ -159,21 +159,8 @@ module.exports = async function handler(req, res) {
       try {
         const { neon } = require('@neondatabase/serverless');
         const sql = neon(dbUrl);
-        const today = new Date().toISOString().slice(0, 10);
 
-        // 1. Grava histórico de telemetria
-        Promise.all(
-          updates
-            .filter((u) => u.carro && u.lat && u.lon)
-            .map((u) =>
-              sql`
-                INSERT INTO telemetry_history (carro, lat, lng, speed, ignicao, odometro, date_iso)
-                VALUES (${u.carro}, ${u.lat}, ${u.lon}, ${u.speed}, ${u.ignicao}, ${u.odometro}, ${today})
-              `
-            )
-        ).catch(() => {});
-
-        // 2. Checagem inteligente de excesso de velocidade & disparo automático no aparelho
+        // Checagem inteligente de excesso de velocidade & disparo automático no aparelho
         (async () => {
           try {
             const limits = await sql`SELECT carro, imei, max_speed FROM vehicle_speed_limits`;
