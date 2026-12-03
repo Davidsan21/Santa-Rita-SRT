@@ -1006,8 +1006,14 @@
                 <span class="muted" style="font-size:12px;font-weight:600;">Filtrar Cliente:</span>
                 <div id="relatorio-client-chips" class="cat-chips" style="margin-bottom:0;"></div>
               </div>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <input type="search" id="relatorio-search-input" placeholder="Buscar carro, motorista, linha..." style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;min-width:240px;" />
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="relatorio-carro-filter" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;">
+                  <option value="">Todos os Veículos</option>
+                </select>
+                <select id="relatorio-motorista-filter" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;">
+                  <option value="">Todos os Motoristas</option>
+                </select>
+                <input type="search" id="relatorio-search-input" placeholder="Buscar carro, motorista, linha..." style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;min-width:210px;" />
               </div>
             </div>
 

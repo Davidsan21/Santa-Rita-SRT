@@ -2213,10 +2213,30 @@
     const allItems = getDailyReportData(selectedReportDate);
     syncTripsWithMapSidebar(selectedReportDate);
 
-    // Filtros por Cliente e Busca
+    // Popula seletores de Veículo e Motorista
+    const carroSel = $('#relatorio-carro-filter');
+    if (carroSel) {
+      const cars = [...new Set(allItems.map((i) => String(i.carro || '').trim()).filter(Boolean))].sort();
+      carroSel.innerHTML = '<option value="">Todos os Veículos</option>' +
+        cars.map((c) => `<option value="${escHtml(c)}" ${c === (window._srtReportCarro || '') ? 'selected' : ''}>Carro ${escHtml(c)}</option>`).join('');
+    }
+    const motSel = $('#relatorio-motorista-filter');
+    if (motSel) {
+      const mots = [...new Set(allItems.map((i) => String(i.motorista || '').trim()).filter(Boolean))].sort();
+      motSel.innerHTML = '<option value="">Todos os Motoristas</option>' +
+        mots.map((m) => `<option value="${escHtml(m)}" ${m === (window._srtReportMotorista || '') ? 'selected' : ''}>${escHtml(m)}</option>`).join('');
+    }
+
+    // Filtros por Cliente, Veículo, Motorista e Busca
     let filtered = allItems;
     if (selectedReportClient !== 'TODOS') {
       filtered = filtered.filter((item) => String(item.cliente).toUpperCase() === selectedReportClient);
+    }
+    if (window._srtReportCarro) {
+      filtered = filtered.filter((item) => String(item.carro || '').trim() === window._srtReportCarro);
+    }
+    if (window._srtReportMotorista) {
+      filtered = filtered.filter((item) => String(item.motorista || '').trim() === window._srtReportMotorista);
     }
     if (reportSearchQuery) {
       const q = reportSearchQuery.toLowerCase();
@@ -4277,7 +4297,13 @@
       const vehicles = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
       const schedules = getRouteSchedules() || [];
       const drivers = getDriversList() || [];
-      const dayTrips = getDailyReportData(dateStr) || [];
+      const dayTripsRaw = getDailyReportData(dateStr) || [];
+      const dayTrips = dayTripsRaw.filter((item) => {
+        if (selectedReportClient !== 'TODOS' && String(item.cliente || '').toUpperCase() !== selectedReportClient) return false;
+        if (window._srtReportCarro && String(item.carro || '').trim() !== window._srtReportCarro) return false;
+        if (window._srtReportMotorista && String(item.motorista || '').trim() !== window._srtReportMotorista) return false;
+        return true;
+      });
 
       const etaVehicles = vehicles
         .map((v) => ({ v, eta: v.etaInfo || evaluateVehicleEta(v) }))
@@ -5029,6 +5055,14 @@
           <span>Importar e Sincronizar com Auttran</span>
         `;
       }
+    });
+    $('#relatorio-carro-filter')?.addEventListener('change', (e) => {
+      window._srtReportCarro = e.target.value;
+      renderDailyReportView(false);
+    });
+    $('#relatorio-motorista-filter')?.addEventListener('change', (e) => {
+      window._srtReportMotorista = e.target.value;
+      renderDailyReportView(false);
     });
     $('#relatorio-search-input')?.addEventListener('input', (e) => {
       reportSearchQuery = e.target.value.trim();
