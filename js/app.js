@@ -1475,13 +1475,10 @@
                   <div style="color:var(--text-muted); font-size:11px; margin-bottom:4px;">
                     <span>Condutor: <strong style="color:var(--text);">${escHtml(t.motorista || 'Motorista')}</strong> · Cliente: <strong>${escHtml(t.cliente || 'SRT')}</strong> (${kmVal} km)</span>
                   </div>
-                  <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text); background:var(--surface-2); padding:4px 6px; border-radius:4px; margin-bottom:6px; border:1px solid var(--border-subtle);">
+                  <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text); background:var(--surface-2); padding:4px 6px; border-radius:4px; border:1px solid var(--border-subtle);">
                     <div>Partida: Prog <strong>${pStart}</strong> | Real <strong style="color:${rStart !== '--:--' ? '#059669' : 'var(--text-muted)'}">${rStart}</strong></div>
                     <div>Chegada: Prog <strong>${pEnd}</strong> | Real <strong style="color:${rEnd !== '--:--' ? '#059669' : 'var(--text-muted)'}">${rEnd}</strong></div>
                   </div>
-                  <button type="button" class="btn btn-outline btn-xs btn-open-trip-replay" data-start="${sStart}" data-end="${sEnd}" style="width:100%; font-size:11px; padding:5px 8px; font-weight:700; color:var(--primary); border-color:var(--border); cursor:pointer;">
-                    ${isTerm ? `▶ Abrir Replay Desta Viagem (${sStart} → ${sEnd})` : `▶ Acompanhar Trajeto da Escala (${pStart} → ${pEnd})`}
-                  </button>
                 </div>
               `;
             }).join('')}
