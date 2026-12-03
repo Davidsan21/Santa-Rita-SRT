@@ -1010,9 +1010,19 @@
                 </svg>
                 Imprimir
               </button>
-              <button id="btn-print-full-system" class="btn btn-primary btn-xs" type="button" style="background:#0f766e;border-color:#0f766e;font-weight:700;" title="Gerar relatório completo de tudo do sistema (Frota, Atrasos, Escala, Motoristas e Viagens) para imprimir">
-                Imprimir Tudo (Sistema)
-              </button>
+              <div style="display:inline-flex;align-items:center;gap:4px;">
+                <select id="print-section-select" style="padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:11.5px;font-weight:600;" title="Escolha qual função do sistema imprimir">
+                  <option value="all">Tudo (Sistema Completo)</option>
+                  <option value="eta">Previsão / Atrasos (ETA)</option>
+                  <option value="fleet">Frota ao Vivo</option>
+                  <option value="schedules">Escala / Horários</option>
+                  <option value="trips">Relatório Diário</option>
+                  <option value="drivers">Motoristas</option>
+                </select>
+                <button id="btn-print-full-system" class="btn btn-primary btn-xs" type="button" style="background:#0f766e;border-color:#0f766e;font-weight:700;" title="Imprimir a função selecionada">
+                  Imprimir Função
+                </button>
+              </div>
             </div>
           </div>
 

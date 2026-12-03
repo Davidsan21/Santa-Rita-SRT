@@ -4326,7 +4326,7 @@
     $('#btn-relatorio-pdf')?.addEventListener('click', () => {
       exportDailyReportPDF(selectedReportDate);
     });
-    function openFullSystemPrintReport() {
+    function openFullSystemPrintReport(section = 'all') {
       const dateStr = selectedReportDate || new Date().toISOString().slice(0, 10);
       const nowStr = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
       const vehicles = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
@@ -4334,9 +4334,20 @@
       const drivers = getDriversList() || [];
       const dayTrips = getDailyReportData(dateStr) || [];
 
-      const delayedVehicles = vehicles
+      const etaVehicles = vehicles
         .map((v) => ({ v, eta: v.etaInfo || evaluateVehicleEta(v) }))
-        .filter((item) => item.eta && item.eta.isDelayed);
+        .filter((item) => item.eta);
+      const delayedVehicles = etaVehicles.filter((item) => item.eta.isDelayed);
+
+      const sectionTitles = {
+        all: 'Relatório Completo do Sistema',
+        eta: 'Relatório de Previsão de Chegada (ETA) & Atrasos',
+        fleet: 'Relatório da Frota ao Vivo',
+        schedules: 'Escala Oficial / Horários',
+        trips: `Relatório Diário de Viagens (${dateStr})`,
+        drivers: 'Cadastro de Motoristas'
+      };
+      const reportTitle = sectionTitles[section] || sectionTitles.all;
 
       const fleetRowsHtml = vehicles.map((v) => `
         <tr>
@@ -4351,8 +4362,9 @@
         </tr>
       `).join('');
 
-      const delayRowsHtml = delayedVehicles.length
-        ? delayedVehicles.map(({ v, eta }) => `
+      const etaRowsSource = section === 'eta' ? etaVehicles : delayedVehicles;
+      const delayRowsHtml = etaRowsSource.length
+        ? etaRowsSource.map(({ v, eta }) => `
           <tr>
             <td><strong>${escHtml(v.prefix || v.carro)}</strong></td>
             <td>${escHtml(eta.cliente || v.cliente || '—')}</td>
@@ -4360,10 +4372,10 @@
             <td>${escHtml(eta.hPartida || '—')}</td>
             <td>${escHtml(eta.hChegada || '—')}</td>
             <td><strong>${escHtml(eta.etaStr || '—')}</strong></td>
-            <td style="color:#b91c1c;font-weight:700;">+${eta.delayMin} min</td>
+            <td style="color:${eta.isDelayed ? '#b91c1c' : '#059669'};font-weight:700;">${eta.isDelayed ? `+${eta.delayMin} min` : (eta.arrived ? 'Finalizada' : 'No prazo')}</td>
           </tr>
         `).join('')
-        : '<tr><td colspan="7" style="text-align:center;color:#64748b;">Nenhum atraso previsto no momento.</td></tr>';
+        : '<tr><td colspan="7" style="text-align:center;color:#64748b;">Nenhum veículo com ETA/atraso no momento.</td></tr>';
 
       const schedRowsHtml = schedules.map((s) => `
         <tr>
@@ -4409,7 +4421,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Relatório Completo do Sistema · Santa Rita Turismo (${escHtml(dateStr)})</title>
+  <title>${escHtml(reportTitle)} · Santa Rita Turismo (${escHtml(dateStr)})</title>
   <style>
     body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 18px; font-size: 11px; }
     h1 { font-size: 17px; margin: 0 0 4px; color: #0f172a; }
@@ -4433,7 +4445,7 @@
   <div class="no-print" style="margin-bottom:12px;text-align:right;">
     <button onclick="window.print()" style="padding:7px 14px;background:#0284c7;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">Imprimir / Salvar PDF</button>
   </div>
-  <h1>Santa Rita Turismo · Relatório Completo do Sistema</h1>
+  <h1>Santa Rita Turismo · ${escHtml(reportTitle)}</h1>
   <div class="meta">Data de referência: <strong>${escHtml(dateStr)}</strong> · Gerado em: <strong>${escHtml(nowStr)}</strong></div>
 
   <div class="kpis">
@@ -4444,36 +4456,41 @@
     <div class="kpi"><span>Motoristas</span><strong>${drivers.length}</strong></div>
   </div>
 
-  <h2>1. Previsão de Atrasos no Momento (${delayedVehicles.length})</h2>
+  ${(section === 'all' || section === 'eta') ? `
+  <h2>Previsão de Chegada (ETA) &amp; Atrasos (${etaRowsSource.length})</h2>
   <table>
-    <thead><tr><th>Carro</th><th>Cliente</th><th>Linha (E/S)</th><th>Partida</th><th>Chegada Prog.</th><th>Previsão</th><th>Atraso</th></tr></thead>
+    <thead><tr><th>Carro</th><th>Cliente</th><th>Linha (E/S)</th><th>Partida</th><th>Chegada Prog.</th><th>Previsão</th><th>Status / Atraso</th></tr></thead>
     <tbody>${delayRowsHtml}</tbody>
-  </table>
+  </table>` : ''}
 
-  <h2>2. Frota ao Vivo (${vehicles.length} veículos)</h2>
+  ${(section === 'all' || section === 'fleet') ? `
+  <h2>Frota ao Vivo (${vehicles.length} veículos)</h2>
   <table>
     <thead><tr><th>Carro</th><th>Cliente</th><th>Linha</th><th>Motorista</th><th>Velocidade</th><th>Ignição</th><th>Odômetro</th><th>Último Sinal</th></tr></thead>
     <tbody>${fleetRowsHtml}</tbody>
-  </table>
+  </table>` : ''}
 
-  <h2>3. Escala Oficial / Horários (${schedules.length} linhas)</h2>
+  ${(section === 'all' || section === 'schedules') ? `
+  <h2>Escala Oficial / Horários (${schedules.length} linhas)</h2>
   <table>
     <thead><tr><th>Cliente</th><th>Turno</th><th>Motorista</th><th>Carro</th><th>Mod</th><th>E/S</th><th>Linha</th><th>Ligar Até</th><th>Hor. Inicial</th><th>Chegada</th></tr></thead>
     <tbody>${schedRowsHtml}</tbody>
   </table>
-  ${scaleNotesCache ? `<div class="notes"><strong>Observações Operacionais:</strong>\n${escHtml(scaleNotesCache)}</div>` : ''}
+  ${scaleNotesCache ? `<div class="notes"><strong>Observações Operacionais:</strong>\n${escHtml(scaleNotesCache)}</div>` : ''}` : ''}
 
-  <h2>4. Relatório Diário de Viagens · ${escHtml(dateStr)} (${dayTrips.length})</h2>
+  ${(section === 'all' || section === 'trips') ? `
+  <h2>Relatório Diário de Viagens · ${escHtml(dateStr)} (${dayTrips.length})</h2>
   <table>
     <thead><tr><th>Carro</th><th>Motorista</th><th>Cliente</th><th>Linha</th><th>Início Prog.</th><th>Início Real</th><th>Fim Prog.</th><th>Fim Real</th><th>Status</th></tr></thead>
     <tbody>${tripRowsHtml}</tbody>
-  </table>
+  </table>` : ''}
 
-  <h2>5. Motoristas Cadastrados (${drivers.length})</h2>
+  ${(section === 'all' || section === 'drivers') ? `
+  <h2>Motoristas Cadastrados (${drivers.length})</h2>
   <table>
     <thead><tr><th>Código</th><th>Nome</th><th>Apelido</th><th>Operadora</th></tr></thead>
     <tbody>${driverRowsHtml}</tbody>
-  </table>
+  </table>` : ''}
 </body>
 </html>`;
 
@@ -4493,7 +4510,8 @@
       window.print();
     });
     $('#btn-print-full-system')?.addEventListener('click', () => {
-      openFullSystemPrintReport();
+      const sec = $('#print-section-select')?.value || 'all';
+      openFullSystemPrintReport(sec);
     });
     $('#btn-relatorio-sync-db')?.addEventListener('click', () => {
       syncDailyReportToNeon(selectedReportDate, true);
