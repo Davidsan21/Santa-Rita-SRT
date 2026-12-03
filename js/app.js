@@ -4572,6 +4572,40 @@
 
         saveDailyReportData(dateStr, mapped);
         syncDailyReportToNeon(dateStr, true, { fileName: 'auttran_viagens_do_dia', fileSize: mapped.length }).catch(() => {});
+
+        // Atualiza também a Escala Oficial (route_schedules) com os carros, motoristas e horários da Auttran
+        const schedPayload = mapped
+          .filter((t) => t.linha && t.hProgInicio)
+          .map((t) => ({
+            schedule_key: `AUTTRAN__${(t.cliente || 'GERAL').toUpperCase()}__${t.carro}__${normalizeRouteName(t.linha).replace(/\s+/g, '_')}__${t.hProgInicio}`,
+            cliente: (t.cliente || 'GERAL').toUpperCase(),
+            turno: t.tabname || '',
+            linha: t.linha,
+            sentido: t.sentido || 'Ida',
+            carro: t.carro,
+            motorista: t.motorista || '',
+            entr_saida: String(t.sentido || '').toLowerCase().includes('volt') ? 'S' : 'E',
+            h_partida: t.hProgInicio,
+            h_chegada: t.hProgFim || '',
+            tolerancia_min: 0
+          }));
+        if (schedPayload.length > 0) {
+          fetch('/api/daily-report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'upsert_schedules', schedules: schedPayload, replaceAll: false })
+          })
+            .then(() => fetch('/api/daily-report?type=schedules'))
+            .then((r) => (r.ok ? r.json() : null))
+            .then((ld) => {
+              if (ld && ld.ok && Array.isArray(ld.schedules)) {
+                setRouteSchedules(ld.schedules);
+                renderRouteSchedulesModalTable();
+              }
+            })
+            .catch(() => {});
+        }
+
         renderDailyReportView(false);
         syncTripsWithMapSidebar(dateStr);
         if (!silent) {
