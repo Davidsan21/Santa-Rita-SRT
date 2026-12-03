@@ -46,8 +46,8 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const { carro, date, startDate, endDate, startTime, endTime } = req.query;
-    if (!carro) {
+    const { carro, idveic, date, startDate, endDate, startTime, endTime } = req.query;
+    if (!carro && !idveic) {
       return res.status(400).json({ ok: false, error: 'Parâmetro carro obrigatório' });
     }
 
@@ -57,37 +57,106 @@ module.exports = async function handler(req, res) {
     const startT = normalizeTime(startTime, '00:00:00');
     const endT = normalizeTime(endTime, '23:59:59');
 
-    const startTs = `${startD} ${startT} America/Sao_Paulo`;
-    const endTs = `${endD} ${endT} America/Sao_Paulo`;
+    const fromMs = new Date(`${startD}T${startT}-03:00`).getTime();
+    const toMs = new Date(`${endD}T${endT}-03:00`).getTime();
 
     try {
-      const rows = await sql`
-        SELECT 
-          lat, 
-          lng, 
-          speed, 
-          ignicao, 
-          odometro, 
-          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI:SS') as time,
-          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD HH24:MI:SS') as datetime,
-          TO_CHAR(recorded_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') as date_formatted
-        FROM telemetry_history
-        WHERE carro = ${String(carro)}
-          AND recorded_at >= ${startTs}::timestamptz
-          AND recorded_at <= ${endTs}::timestamptz
-        ORDER BY recorded_at ASC
-        LIMIT 4000
-      `;
+      const https = require('https');
+      let sid = String(process.env.AUTTRAN_SID || '').trim();
+      if (!sid && sql) {
+        const sRows = await sql`SELECT config_value FROM system_config WHERE config_key = 'auttran_sid' LIMIT 1`.catch(() => []);
+        if (sRows?.[0]?.config_value) sid = sRows[0].config_value.trim();
+      }
+      sid = sid || 'cc831f8228aa613dbba8eddfca774d62';
+
+      const postAuttran = (pathStr, paramsObj) => new Promise((resolve, reject) => {
+        const payload = new URLSearchParams(paramsObj).toString();
+        const rHttps = https.request(
+          {
+            hostname: 'santaritaturismo.auttran.com',
+            port: 443,
+            path: pathStr,
+            method: 'POST',
+            rejectUnauthorized: false,
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+              'Content-Length': Buffer.byteLength(payload),
+              'Cookie': `ICSSANTARITATURISMO=${sid}`
+            }
+          },
+          (resp) => {
+            let raw = '';
+            resp.on('data', (c) => { raw += c; });
+            resp.on('end', () => {
+              try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
+            });
+          }
+        );
+        rHttps.setTimeout(15000, () => rHttps.destroy(new Error('Timeout Auttran Replay')));
+        rHttps.on('error', reject);
+        rHttps.write(payload);
+        rHttps.end();
+      });
+
+      let targetIdveic = String(idveic || '').trim();
+      if (!targetIdveic) {
+        const live = await postAuttran(`/cdfmodules/statcarmoto.php?f=read&_dc=${Date.now()}`, {
+          op: 'statcarmotomypost',
+          sid,
+          city: 'SANTARITATURISMO',
+          userid: '8',
+          username: 'David.santos',
+          page: '1',
+          start: '0',
+          limit: '100'
+        }).catch(() => null);
+        const match = (live?.data || []).find((x) => String(x.frota || '').trim() === String(carro).trim());
+        if (match?.idveic) targetIdveic = String(match.idveic);
+      }
+
+      if (!targetIdveic) {
+        return res.status(200).json({ ok: true, carro, count: 0, points: [] });
+      }
+
+      const replay = await postAuttran('/cdfmodules/mapabox.php?f=nlpback', {
+        op: 'mapaboxnlpback',
+        sid,
+        city: 'SANTARITATURISMO',
+        userid: '8',
+        username: 'David.santos',
+        carros: targetIdveic,
+        fromdate: String(fromMs),
+        todate: String(toMs),
+        reverse: '0'
+      });
+
+      const points = (replay?.data || []).map((p) => {
+        const dt = String(p.dia || '');
+        const [dPart = startD, tPart = '00:00:00'] = dt.split(' ');
+        const [yy, mm, dd] = dPart.split('-');
+        const speed = Number(p.velocidade || 0);
+        return {
+          lat: Number(p.lat),
+          lng: Number(p.lng),
+          speed,
+          ignicao: speed > 0 ? 1 : 0,
+          odometro: Math.round(Number(p.odometro || 0) / 1000),
+          time: tPart,
+          datetime: dt,
+          date_formatted: yy && mm && dd ? `${dd}/${mm}/${yy}` : dPart
+        };
+      });
 
       return res.status(200).json({
         ok: true,
+        source: 'auttran_replay',
         carro,
         startDate: startD,
         endDate: endD,
         startTime: startT,
         endTime: endT,
-        count: rows.length,
-        points: rows
+        count: points.length,
+        points
       });
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
