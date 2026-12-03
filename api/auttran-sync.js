@@ -68,20 +68,37 @@ module.exports = async function handler(req, res) {
       ? (customCookie.includes('ICS') ? customCookie : `ICS${city}=${sid}; ${customCookie}`)
       : `ICS${city}=${sid}`;
 
-    const upstream = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'Accept': '*/*',
-        'Origin': 'https://santaritaturismo.auttran.com',
-        'Referer': 'https://santaritaturismo.auttran.com/',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Cookie': cookieHeader
-      },
-      body: form.toString()
+    const https = require('https');
+    const text = await new Promise((resolve, reject) => {
+      const payload = form.toString();
+      const reqHttps = https.request(
+        {
+          hostname: 'santaritaturismo.auttran.com',
+          port: 443,
+          path: `/cdfmodules/statcarmoto.php?f=read&_dc=${dc}`,
+          method: 'POST',
+          rejectUnauthorized: false,
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'Content-Length': Buffer.byteLength(payload),
+            'Accept': '*/*',
+            'Origin': 'https://santaritaturismo.auttran.com',
+            'Referer': 'https://santaritaturismo.auttran.com/',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Cookie': cookieHeader
+          }
+        },
+        (resp) => {
+          let raw = '';
+          resp.on('data', (chunk) => { raw += chunk; });
+          resp.on('end', () => resolve(raw));
+        }
+      );
+      reqHttps.setTimeout(15000, () => reqHttps.destroy(new Error('Timeout Auttran')));
+      reqHttps.on('error', reject);
+      reqHttps.write(payload);
+      reqHttps.end();
     });
-
-    const text = await upstream.text();
     let data;
     try {
       data = JSON.parse(text);
