@@ -4635,6 +4635,18 @@
       }
     }
 
+    // Sincronização automática das Viagens do Dia com a Auttran (ao abrir e a cada 2 minutos)
+    setTimeout(() => {
+      const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      syncAuttranDailyTrips(todayIso, true);
+    }, 4000);
+    setInterval(() => {
+      const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      if (!selectedReportDate || selectedReportDate === todayIso) {
+        syncAuttranDailyTrips(todayIso, true);
+      }
+    }, 120000);
+
     $('#btn-clear-all-overrides')?.addEventListener('click', async () => {
       if (!window.confirm('Limpar todas as edições manuais dos veículos para seguir 100% a Auttran?')) return;
       try {
