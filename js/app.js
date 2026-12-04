@@ -4660,26 +4660,42 @@
       }
     }, 120000);
 
-    const busThemeBtn = $('#btn-bus-theme-cycle');
-    if (busThemeBtn) {
-      const themes = [
-        { id: 'normal', icon: '🚌', label: 'Tema: Padrão' },
-        { id: 'natal', icon: '🎅', label: 'Tema: Natal' },
-        { id: 'anonovo', icon: '✨', label: 'Tema: Ano Novo' },
-        { id: 'carnaval', icon: '🎉', label: 'Tema: Carnaval' }
-      ];
-      const applyThemeUi = (id) => {
-        const t = themes.find((x) => x.id === id) || themes[0];
-        if ($('#bus-theme-icon')) $('#bus-theme-icon').textContent = t.icon;
-        if ($('#bus-theme-label')) $('#bus-theme-label').textContent = t.label;
-      };
-      applyThemeUi(localStorage.getItem('srt_bus_theme_v1') || 'normal');
-      busThemeBtn.addEventListener('click', () => {
-        const cur = localStorage.getItem('srt_bus_theme_v1') || 'normal';
-        const idx = themes.findIndex((x) => x.id === cur);
-        const next = themes[(idx + 1) % themes.length];
-        localStorage.setItem('srt_bus_theme_v1', next.id);
-        applyThemeUi(next.id);
+    const busThemeThemes = [
+      { id: 'normal', icon: '🚌', label: 'Tema: Padrão' },
+      { id: 'natal', icon: '🎅', label: 'Tema: Natal' },
+      { id: 'anonovo', icon: '✨', label: 'Tema: Ano Novo' },
+      { id: 'carnaval', icon: '🎉', label: 'Tema: Carnaval' }
+    ];
+    const applyThemeUi = (id) => {
+      const t = busThemeThemes.find((x) => x.id === id) || busThemeThemes[0];
+      if ($('#bus-theme-icon')) $('#bus-theme-icon').textContent = t.icon;
+      if ($('#bus-theme-label')) $('#bus-theme-label').textContent = t.label;
+      $$('.bus-theme-card').forEach((c) => {
+        c.classList.toggle('btn-primary', c.dataset.theme === t.id);
+        c.classList.toggle('btn-outline', c.dataset.theme !== t.id);
+      });
+    };
+    applyThemeUi(localStorage.getItem('srt_bus_theme_v1') || 'normal');
+    $$('.bus-theme-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const id = card.dataset.theme || 'normal';
+        localStorage.setItem('srt_bus_theme_v1', id);
+        applyThemeUi(id);
+        if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
+          window.SRT_MAP.updateVehicles(onSelectVehicle);
+        }
+        showToast(`Tema dos ônibus alterado para ${id.toUpperCase()}!`, 'success');
+      });
+    });
+    const busThemeSizeInp = $('#bus-theme-size');
+    if (busThemeSizeInp) {
+      const savedSize = localStorage.getItem('srt_bus_theme_size_v1') || '1.2';
+      busThemeSizeInp.value = savedSize;
+      if ($('#bus-theme-size-val')) $('#bus-theme-size-val').textContent = `${savedSize}x`;
+      busThemeSizeInp.addEventListener('input', (e) => {
+        const val = e.target.value;
+        localStorage.setItem('srt_bus_theme_size_v1', val);
+        if ($('#bus-theme-size-val')) $('#bus-theme-size-val').textContent = `${val}x`;
         if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
           window.SRT_MAP.updateVehicles(onSelectVehicle);
         }

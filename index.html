@@ -237,7 +237,7 @@
             <span>Acesso &amp; Chaves Maps</span>
           </span>
         </button>
-        <button id="btn-bus-theme-cycle" class="nav-btn" type="button" title="Alternar tema/animação dos ônibus no mapa">
+        <button id="btn-bus-theme-cycle" class="nav-btn" data-tab="temas" type="button" title="Personalizar tema e chapéu dos ônibus no mapa">
           <span class="nav-btn-inner">
             <span class="nav-icon" id="bus-theme-icon" style="display:inline-flex;align-items:center;justify-content:center;font-size:15px;">🚌</span>
             <span id="bus-theme-label">Tema: Padrão</span>
@@ -959,6 +959,41 @@
                   <!-- Preenchido via JavaScript -->
                 </tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: TEMAS & ANIMAÇÃO DOS ÔNIBUS -->
+        <section id="view-temas" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Personalizar Ônibus no Mapa</h2>
+              <span class="muted" style="font-size:12.5px;">Escolha o tema comemorativo e ajuste o tamanho do chapéu/enfeite sobre os veículos.</span>
+            </div>
+          </div>
+          <div class="panel-card" style="max-width:680px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px;">
+              <button type="button" class="btn btn-outline bus-theme-card" data-theme="normal" style="padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;">
+                <span style="font-size:26px;">🚌</span>
+                <span>Padrão</span>
+              </button>
+              <button type="button" class="btn btn-outline bus-theme-card" data-theme="natal" style="padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;">
+                <span style="font-size:26px;">🎅</span>
+                <span>Natal (Gorro)</span>
+              </button>
+              <button type="button" class="btn btn-outline bus-theme-card" data-theme="anonovo" style="padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;">
+                <span style="font-size:26px;">✨</span>
+                <span>Ano Novo</span>
+              </button>
+              <button type="button" class="btn btn-outline bus-theme-card" data-theme="carnaval" style="padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;">
+                <span style="font-size:26px;">🎉</span>
+                <span>Carnaval</span>
+              </button>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--border);">
+              <label for="bus-theme-size" style="font-size:12px;font-weight:700;">Tamanho do Chapéu / Enfeite:</label>
+              <input id="bus-theme-size" type="range" min="0.8" max="1.6" step="0.1" value="1.2" style="flex:1;max-width:220px;" />
+              <span id="bus-theme-size-val" class="mono" style="font-size:12px;font-weight:700;">1.2x</span>
             </div>
           </div>
         </section>
