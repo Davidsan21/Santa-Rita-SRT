@@ -3844,7 +3844,36 @@
 
     const fleetList = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
 
-    tbody.innerHTML = dispatchedMessagesList.map((msg) => {
+    const carroFilterEl = $('#msg-filter-carro');
+    if (carroFilterEl) {
+      const curCar = carroFilterEl.value;
+      const cars = [...new Set(dispatchedMessagesList.map((m) => String(m.carro || '').trim()).filter(Boolean))].sort();
+      carroFilterEl.innerHTML = '<option value="">Todos os Carros</option>' +
+        cars.map((c) => `<option value="${escHtml(c)}" ${c === curCar ? 'selected' : ''}>Carro ${escHtml(c)}</option>`).join('');
+    }
+
+    const fCar = ($('#msg-filter-carro')?.value || '').trim();
+    const fMot = ($('#msg-filter-motorista')?.value || '').trim().toLowerCase();
+    const fDate = ($('#msg-filter-date')?.value || '').trim();
+
+    const filteredMsgs = dispatchedMessagesList.filter((msg) => {
+      if (fCar && String(msg.carro || '').trim() !== fCar) return false;
+      const veh = fleetList.find((x) => String(x.prefix || x.carro).trim() === String(msg.carro || '').trim());
+      const driverName = msg.motorista || (veh ? (veh.driver || veh.motorista) : '') || '';
+      if (fMot && !driverName.toLowerCase().includes(fMot)) return false;
+      if (fDate) {
+        const dtIso = msg.sent_at ? new Date(msg.sent_at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : '';
+        if (dtIso !== fDate) return false;
+      }
+      return true;
+    });
+
+    if (filteredMsgs.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:24px;color:#94a3b8;">Nenhuma mensagem encontrada para os filtros selecionados.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filteredMsgs.map((msg) => {
       const isRead = msg.status === 'LIDA';
       const readDateStr = msg.read_at ? new Date(msg.read_at).toLocaleString('pt-BR') : null;
       const sentDateStr = msg.sent_at
@@ -4614,9 +4643,39 @@
     $('#btn-relatorio-sync-auttran')?.addEventListener('click', () => {
       syncAuttranDailyTrips(selectedReportDate, false);
     });
+    $('#btn-vel-tab-cadastro')?.addEventListener('click', () => {
+      $('#vel-panel-cadastro')?.classList.remove('hidden');
+      $('#vel-panel-auditoria')?.classList.add('hidden');
+      $('#btn-vel-tab-cadastro')?.classList.replace('btn-outline', 'btn-primary');
+      $('#btn-vel-tab-auditoria')?.classList.replace('btn-primary', 'btn-outline');
+    });
+    $('#btn-vel-tab-auditoria')?.addEventListener('click', () => {
+      $('#vel-panel-cadastro')?.classList.add('hidden');
+      $('#vel-panel-auditoria')?.classList.remove('hidden');
+      $('#btn-vel-tab-auditoria')?.classList.replace('btn-outline', 'btn-primary');
+      $('#btn-vel-tab-cadastro')?.classList.replace('btn-primary', 'btn-outline');
+    });
+    $('#msg-filter-carro')?.addEventListener('change', () => renderDispatchedMessagesTable());
+    $('#msg-filter-motorista')?.addEventListener('input', () => renderDispatchedMessagesTable());
+    $('#msg-filter-date')?.addEventListener('change', () => renderDispatchedMessagesTable());
+
     $('#btn-print-messages-report')?.addEventListener('click', () => {
       const fleetList = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
-      const rowsHtml = (dispatchedMessagesList || []).map((msg) => {
+      const fCar = ($('#msg-filter-carro')?.value || '').trim();
+      const fMot = ($('#msg-filter-motorista')?.value || '').trim().toLowerCase();
+      const fDate = ($('#msg-filter-date')?.value || '').trim();
+      const listToPrint = (dispatchedMessagesList || []).filter((msg) => {
+        if (fCar && String(msg.carro || '').trim() !== fCar) return false;
+        const veh = fleetList.find((x) => String(x.prefix || x.carro).trim() === String(msg.carro || '').trim());
+        const driverName = msg.motorista || (veh ? (veh.driver || veh.motorista) : '') || '';
+        if (fMot && !driverName.toLowerCase().includes(fMot)) return false;
+        if (fDate) {
+          const dtIso = msg.sent_at ? new Date(msg.sent_at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : '';
+          if (dtIso !== fDate) return false;
+        }
+        return true;
+      });
+      const rowsHtml = listToPrint.map((msg) => {
         const veh = fleetList.find((x) => String(x.prefix || x.carro).trim() === String(msg.carro || '').trim());
         const driverName = msg.motorista || (veh ? (veh.driver || veh.motorista) : '') || '—';
         const sentStr = msg.sent_at ? new Date(msg.sent_at).toLocaleString('pt-BR') : '--';
