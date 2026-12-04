@@ -1122,7 +1122,8 @@
 
       if (filter === 'line' && !v.inTrip) return false;
       if (filter === 'hsv' && cli !== 'HSV') return false;
-      if (filter === 'mun' && cli !== 'MUN' && cli !== 'TERM') return false;
+      if (filter === 'mun' && cli !== 'MUN') return false;
+      if (filter === 'term' && cli !== 'TERM') return false;
       if (filter === 'minebea' && cli !== 'MIN' && !cli.includes('MINEBEA') && !lin.includes('MINEBEA')) return false;
       if (filter === 'oi' && cli !== 'OI' && !lin.includes('OI')) return false;
       if (filter === 'ign_on' && !v.ignOn) return false;
