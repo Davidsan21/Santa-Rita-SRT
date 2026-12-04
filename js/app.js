@@ -4537,7 +4537,7 @@
           else if (txt.includes('TRANSFER') || txt.includes('PRIMAVERA') || txt.includes('PIMENTAS') || txt.includes('GOPOUVA') || txt.includes('MINEBEA') || txt.includes('MINIBEA')) cli = 'MIN';
           else if (txt.includes('SAO MIGUEL') || txt.includes('SÃO MIGUEL') || txt.includes('SAO_MI') || txt.includes('SÃO_MI') || txt.includes('KEMEL') || txt.includes('FERRAZ') || txt.includes('OWENS')) cli = 'OI';
           else if (txt.includes('TERMACO') || txt.includes('GUARULHOS')) cli = 'TERM';
-          else if (txt.includes('CUMBICA') || txt.includes('CARMELA') || txt.includes('TABOAO') || txt.includes('TABOÃO') || txt.includes('PIRATININGA') || txt.includes('MUNDIAL')) cli = 'MUN';
+          else if (txt.includes('CUMBICA') || txt.includes('CARMELA') || txt.includes('TABOAO') || txt.includes('TABOÃO') || txt.includes('PIRATININGA') || txt.includes('SANTOS DUMONT') || txt.includes('SANTO DUM') || txt.includes('MUNDIAL')) cli = 'MUN';
           if (!cli) cli = v?.cliente || '';
 
           const schedMatch = (getRouteSchedules() || []).find((s) =>
