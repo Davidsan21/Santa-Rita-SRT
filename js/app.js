@@ -4560,7 +4560,7 @@
               linha: existing ? existing.linha : t.linha,
               sentido: t.sentido || 'Ida',
               carro: t.carro,
-              motorista: t.motorista || (existing ? existing.motorista : ''),
+              motorista: (existing && existing.motorista) ? existing.motorista : (t.motorista || ''),
               mod_veic: existing ? (existing.mod_veic || '') : '',
               entr_saida: existing ? (existing.entr_saida || esCode) : esCode,
               ligar_ate_hor: existing ? (existing.ligar_ate_hor || '') : '',
