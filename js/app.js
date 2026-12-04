@@ -4660,6 +4660,17 @@
       }
     }, 120000);
 
+    const busThemeSel = $('#bus-theme-select');
+    if (busThemeSel) {
+      busThemeSel.value = localStorage.getItem('srt_bus_theme_v1') || 'normal';
+      busThemeSel.addEventListener('change', (e) => {
+        localStorage.setItem('srt_bus_theme_v1', e.target.value || 'normal');
+        if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
+          window.SRT_MAP.updateVehicles(onSelectVehicle);
+        }
+      });
+    }
+
     $('#btn-clear-all-overrides')?.addEventListener('click', async () => {
       if (!window.confirm('Limpar todas as edições manuais dos veículos para seguir 100% a Auttran?')) return;
       try {
