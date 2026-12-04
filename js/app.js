@@ -4643,6 +4643,12 @@
     $('#btn-relatorio-sync-auttran')?.addEventListener('click', () => {
       syncAuttranDailyTrips(selectedReportDate, false);
     });
+    $('#btn-sched-sync-auttran')?.addEventListener('click', async () => {
+      const b = $('#btn-sched-sync-auttran');
+      if (b) { b.disabled = true; b.textContent = 'Sincronizando...'; }
+      await syncAuttranDailyTrips(selectedReportDate, false);
+      if (b) { b.disabled = false; b.textContent = 'Sincronizar Auttran'; }
+    });
     $('#btn-vel-tab-cadastro')?.addEventListener('click', () => {
       $('#vel-panel-cadastro')?.classList.remove('hidden');
       $('#vel-panel-auditoria')?.classList.add('hidden');
