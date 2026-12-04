@@ -4452,13 +4452,13 @@
   <h1>Santa Rita Turismo · ${escHtml(reportTitle)}</h1>
   <div class="meta">Data de referência: <strong>${escHtml(dateStr)}</strong> · Gerado em: <strong>${escHtml(nowStr)}</strong></div>
 
-  <div class="kpis">
+  ${section === 'all' ? `<div class="kpis">
     <div class="kpi"><span>Veículos na Frota</span><strong>${vehicles.length}</strong></div>
     <div class="kpi"><span>Atrasos Previstos</span><strong style="color:#b91c1c;">${delayedVehicles.length}</strong></div>
     <div class="kpi"><span>Linhas na Escala</span><strong>${schedules.length}</strong></div>
     <div class="kpi"><span>Viagens do Dia</span><strong>${dayTrips.length}</strong></div>
     <div class="kpi"><span>Motoristas</span><strong>${drivers.length}</strong></div>
-  </div>
+  </div>` : ''}
 
   ${(section === 'all' || section === 'eta') ? `
   <h2>Previsão de Chegada (ETA) &amp; Atrasos (${etaRowsSource.length})</h2>
