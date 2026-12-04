@@ -121,15 +121,15 @@ window.SRT_MAP = (function () {
 
     const busTheme = localStorage.getItem('srt_bus_theme_v1') || 'normal';
     const themeOverlayHtml = busTheme === 'natal'
-      ? `<svg viewBox="0 0 36 24" width="28" height="18" style="position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(-12deg);pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));">
+      ? `<svg viewBox="0 0 36 24" width="32" height="22" style="position:absolute;top:2px;left:50%;transform:translateX(-50%) rotate(-10deg);pointer-events:none;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));">
           <path d="M6 18 C8 6, 22 2, 29 9 C25 11, 24 15, 25 18 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2"/>
           <rect x="4" y="16" width="23" height="5" rx="2.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
           <circle cx="30" cy="9" r="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
         </svg>`
       : busTheme === 'anonovo'
-      ? `<span style="position:absolute;top:-10px;right:-4px;font-size:14px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));">✨</span>`
+      ? `<span style="position:absolute;top:0px;right:-2px;font-size:15px;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));">✨</span>`
       : busTheme === 'carnaval'
-      ? `<span style="position:absolute;top:-10px;right:-4px;font-size:14px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));">🎉</span>`
+      ? `<span style="position:absolute;top:0px;right:-2px;font-size:15px;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));">🎉</span>`
       : '';
 
     const html = `

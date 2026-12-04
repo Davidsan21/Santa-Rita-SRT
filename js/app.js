@@ -4660,11 +4660,26 @@
       }
     }, 120000);
 
-    const busThemeSel = $('#bus-theme-select');
-    if (busThemeSel) {
-      busThemeSel.value = localStorage.getItem('srt_bus_theme_v1') || 'normal';
-      busThemeSel.addEventListener('change', (e) => {
-        localStorage.setItem('srt_bus_theme_v1', e.target.value || 'normal');
+    const busThemeBtn = $('#btn-bus-theme-cycle');
+    if (busThemeBtn) {
+      const themes = [
+        { id: 'normal', icon: '🚌', label: 'Tema: Padrão' },
+        { id: 'natal', icon: '🎅', label: 'Tema: Natal' },
+        { id: 'anonovo', icon: '✨', label: 'Tema: Ano Novo' },
+        { id: 'carnaval', icon: '🎉', label: 'Tema: Carnaval' }
+      ];
+      const applyThemeUi = (id) => {
+        const t = themes.find((x) => x.id === id) || themes[0];
+        if ($('#bus-theme-icon')) $('#bus-theme-icon').textContent = t.icon;
+        if ($('#bus-theme-label')) $('#bus-theme-label').textContent = t.label;
+      };
+      applyThemeUi(localStorage.getItem('srt_bus_theme_v1') || 'normal');
+      busThemeBtn.addEventListener('click', () => {
+        const cur = localStorage.getItem('srt_bus_theme_v1') || 'normal';
+        const idx = themes.findIndex((x) => x.id === cur);
+        const next = themes[(idx + 1) % themes.length];
+        localStorage.setItem('srt_bus_theme_v1', next.id);
+        applyThemeUi(next.id);
         if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
           window.SRT_MAP.updateVehicles(onSelectVehicle);
         }
