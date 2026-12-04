@@ -66,17 +66,17 @@ module.exports = async function handler(req, res) {
 
   try {
     const dc = Date.now();
-    const rawText = await new Promise((resolve, reject) => {
+    const postAuttran = (pathStr, formStr) => new Promise((resolve, reject) => {
       const reqHttps = https.request(
         {
           hostname: 'santaritaturismo.auttran.com',
           port: 443,
-          path: `/cdfmodules/viagensdodia.php?f=read&_dc=${dc}`,
+          path: pathStr,
           method: 'POST',
           rejectUnauthorized: false,
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'Content-Length': Buffer.byteLength(form),
+            'Content-Length': Buffer.byteLength(formStr),
             'Accept': '*/*',
             'Origin': 'https://santaritaturismo.auttran.com',
             'Referer': 'https://santaritaturismo.auttran.com/',
@@ -87,19 +87,41 @@ module.exports = async function handler(req, res) {
         (resp) => {
           let raw = '';
           resp.on('data', (c) => { raw += c; });
-          resp.on('end', () => resolve(raw));
+          resp.on('end', () => {
+            try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
+          });
         }
       );
       reqHttps.setTimeout(15000, () => reqHttps.destroy(new Error('Timeout Auttran Viagens')));
       reqHttps.on('error', reject);
-      reqHttps.write(form);
+      reqHttps.write(formStr);
       reqHttps.end();
     });
 
-    const data = JSON.parse(rawText);
+    const motForm = new URLSearchParams({
+      op: 'motoristasmypost',
+      sid,
+      city,
+      userid,
+      username,
+      page: '1',
+      start: '0',
+      limit: '200'
+    }).toString();
+
+    const [data, motData] = await Promise.all([
+      postAuttran(`/cdfmodules/viagensdodia.php?f=read&_dc=${dc}`, form),
+      postAuttran(`/cdfmodules/motoristas.php?f=read&_dc=${dc}`, motForm).catch(() => null)
+    ]);
+
     if (!data || !data.success || !Array.isArray(data.data)) {
       return res.status(200).json({ ok: false, error: data?.message || 'Sessão inválida ou sem dados na Auttran' });
     }
+
+    const driverById = {};
+    (motData?.data || []).forEach((m) => {
+      if (m && m.id) driverById[String(m.id)] = String(m.apelido || m.nome || '').trim();
+    });
 
     const trips = data.data.map((r) => {
       const hProgInicio = hhmmFromTs(r.horapartida);
@@ -118,6 +140,7 @@ module.exports = async function handler(req, res) {
         date: dateStr,
         idveic: String(r.idveic || ''),
         mmotorista: String(r.mmotorista || ''),
+        motorista: driverById[String(r.mmotorista || '')] || '',
         linha: String(r.linha || r.tabname || '').trim(),
         tabname: String(r.tabname || '').trim(),
         itinerario: String(r.tipoitiner || 'Ida').trim(),

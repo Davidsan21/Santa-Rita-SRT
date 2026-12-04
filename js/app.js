@@ -4510,7 +4510,9 @@
             (String(s.h_partida || '').trim() === t.hProgInicio || normalizeRouteName(s.linha) === normalizeRouteName(t.linha))
           );
           let motName = '';
-          if (t.status === 'Iniciada' && v && (v.driver || v.motorista)) {
+          if (t.motorista) {
+            motName = t.motorista;
+          } else if (t.status === 'Iniciada' && v && (v.driver || v.motorista)) {
             motName = v.driver || v.motorista;
           } else if (schedMatch && schedMatch.motorista) {
             motName = schedMatch.motorista;
