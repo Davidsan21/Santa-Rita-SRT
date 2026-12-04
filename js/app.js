@@ -4514,10 +4514,8 @@
             motName = v.driver || v.motorista;
           } else if (schedMatch && schedMatch.motorista) {
             motName = schedMatch.motorista;
-          } else if (v && (v.driver || v.motorista)) {
-            motName = v.driver || v.motorista;
           } else {
-            motName = `Cod ${t.mmotorista || ''}`;
+            motName = `Escala ${carroPref}`;
           }
 
           return {
