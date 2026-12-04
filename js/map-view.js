@@ -124,12 +124,11 @@ window.SRT_MAP = (function () {
     const wHat = Math.round(34 * hatScale);
     const hHat = Math.round(23 * hatScale);
     const themeOverlayHtml = busTheme === 'natal'
-      ? `<svg viewBox="0 0 44 30" width="${wHat}" height="${hHat}" style="position:absolute;top:-6px;left:42%;transform:translateX(-50%) rotate(-12deg);pointer-events:none;z-index:10;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));">
-          <path d="M12 22 C13 9, 25 2, 34 10 C29 12, 29 17, 32 22 Z" fill="#dc2626" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M12 22 C13 9, 25 2, 34 10 C29 12, 29 17, 32 22 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2" stroke-linejoin="round"/>
-          <path d="M14 20 C12 10, 6 8, 6 12 C6 15, 11 16, 13 20 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1"/>
-          <circle cx="6" cy="11" r="4" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
-          <rect x="10" y="19.5" width="25" height="6.5" rx="3.2" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+      ? `<svg viewBox="0 0 44 30" width="${wHat}" height="${hHat}" style="position:absolute;top:-5px;left:44%;transform:translateX(-50%) rotate(-10deg);pointer-events:none;z-index:10;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));">
+          <path d="M12 21 C13 9, 24 2, 34 11 C35 15, 34 19, 32 21 Z M15 11 C11 10, 8 10, 6 12 C8 14, 11 15, 13 18" fill="#dc2626" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M12 21 C13 9, 24 2, 34 11 C35 15, 34 19, 32 21 Z M15 11 C11 10, 8 10, 6 12 C8 14, 11 15, 13 18" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2" stroke-linejoin="round"/>
+          <circle cx="6" cy="12" r="3.6" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+          <rect x="10" y="19.5" width="24" height="6" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
         </svg>`
       : busTheme === 'anonovo'
       ? `<span style="position:absolute;top:-4px;right:-4px;font-size:${Math.round(15 * hatScale)}px;pointer-events:none;z-index:5;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));">✨</span>`
