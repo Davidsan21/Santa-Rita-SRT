@@ -4506,16 +4506,14 @@
           if (!cli) cli = v?.cliente || '';
 
           let motName = '';
-          const schedMatch = (getRouteSchedules() || []).find((s) =>
-            String(s.carro || '').trim() === carroPref &&
-            (String(s.h_partida || '').trim() === t.hProgInicio || normalizeRouteName(s.linha) === normalizeRouteName(t.linha))
-          );
-          if (schedMatch && schedMatch.motorista) {
-            motName = schedMatch.motorista;
-          } else if (v && (v.driver || v.motorista)) {
+          if (v && (v.driver || v.motorista)) {
             motName = v.driver || v.motorista;
           } else {
-            motName = `Cod ${t.mmotorista || ''}`;
+            const schedMatch = (getRouteSchedules() || []).find((s) =>
+              String(s.carro || '').trim() === carroPref &&
+              (String(s.h_partida || '').trim() === t.hProgInicio || normalizeRouteName(s.linha) === normalizeRouteName(t.linha))
+            );
+            motName = (schedMatch && schedMatch.motorista) ? schedMatch.motorista : `Cod ${t.mmotorista || ''}`;
           }
 
           return {
