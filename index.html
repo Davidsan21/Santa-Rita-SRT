@@ -360,22 +360,8 @@
               </select>
               <div id="map-client-chips" class="client-chips"
                 title="Selecione 1 ou mais empresas/linhas para visualizar juntas"></div>
-
-              <!-- Botão Principal: Ver Rotas / Não Mostrar Rotas -->
-              <div style="display:flex; margin: 2px 0 4px;">
-                <button type="button" id="btn-quick-routes-toggle" class="btn btn-outline btn-xs"
-                  style="flex:1; display:flex; align-items:center; justify-content:center; gap:5px; font-weight:700; padding:4px 8px; border-radius:6px; font-size:11px; background:rgba(2,132,199,0.18); border-color:#38bdf8; color:#38bdf8; cursor:pointer;"
-                  title="Alternar entre ver rotas e paradas ou deixar o mapa limpo só com os veículos">
-                  <span id="btn-quick-routes-icon">🗺️</span>
-                  <span id="btn-quick-routes-text">Ocultar Rotas (Mapa Limpo)</span>
-                </button>
-              </div>
-
-              <div class="map-toggles" style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;white-space:nowrap;">
-                <label style="white-space:nowrap;"><input id="chk-routes" type="checkbox" checked /> Linhas</label>
-                <label style="white-space:nowrap;"><input id="chk-stops" type="checkbox" checked /> Pontos</label>
-                <label style="white-space:nowrap;"><input id="chk-fences" type="checkbox" checked /> Cercas</label>
-                <span id="map-count-label" class="muted" style="font-size:10.5px;white-space:nowrap;">26 veículos</span>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px;">
+                <span id="map-count-label" class="muted" style="font-size:10.5px;">26 veículos</span>
               </div>
               <div class="route-legend" id="route-legend" style="display:none;">
                 <span class="route-legend-item" style="color:#0284c7;"><span class="route-dot"
@@ -489,6 +475,18 @@
                       </svg>
                       <span>Conectar Auttran Ao Vivo</span>
                     </button>
+                    <div style="border-top:1px solid var(--border);margin:4px 0;padding-top:6px;">
+                      <button type="button" id="btn-quick-routes-toggle" class="btn btn-outline btn-xs"
+                        style="width:100%;display:flex;align-items:center;justify-content:center;gap:5px;font-weight:700;padding:5px 8px;border-radius:6px;font-size:11px;background:rgba(2,132,199,0.12);border-color:#38bdf8;color:#0284c7;cursor:pointer;margin-bottom:6px;">
+                        <span id="btn-quick-routes-icon">🗺️</span>
+                        <span id="btn-quick-routes-text">Ocultar Rotas (Mapa Limpo)</span>
+                      </button>
+                      <div class="map-toggles" style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;padding:2px 4px;white-space:nowrap;">
+                        <label style="white-space:nowrap;cursor:pointer;"><input id="chk-routes" type="checkbox" checked /> Linhas</label>
+                        <label style="white-space:nowrap;cursor:pointer;"><input id="chk-stops" type="checkbox" checked /> Pontos</label>
+                        <label style="white-space:nowrap;cursor:pointer;"><input id="chk-fences" type="checkbox" checked /> Cercas</label>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
