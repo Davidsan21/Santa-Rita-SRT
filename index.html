@@ -412,45 +412,8 @@
                     <option value="traffic_sat">Trânsito + Satélite</option>
                     <option value="google_roads">Google Ruas</option>
                     <option value="dark">Escuro CCO</option>
-                    <option value="streets">Ruas</option>
-                    <option value="satellite">Satélite HD</option>
-                  </select>
-                </div>
-                <button id="btn-toggle-routes-bar" class="floating-btn floating-btn-routes is-visible" type="button" title="Alternar entre ver rotas e paradas ou deixar o mapa limpo">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="6" cy="19" r="3" />
-                    <path d="M9 19h8.5a4.5 4.5 0 0 0 0-9H7a3 3 0 0 1 0-6h11" />
-                    <circle cx="18" cy="4" r="3" />
-                  </svg>
-                  <span id="btn-toggle-routes-bar-text" class="floating-btn-text">Rotas: ON</span>
-                </button>
-                <button id="btn-fit-all" class="floating-btn" title="Enquadrar todos os veículos no mapa">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                  <span class="floating-btn-text">Todos (26)</span>
-                </button>
-                <button id="btn-recenter" class="floating-btn" title="Centralizar na Garagem SRT">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                    <polyline points="9 22 9 12 15 12 15 22" />
-                  </svg>
-                  <span class="floating-btn-text">Garagem</span>
-                </button>
-                <button id="btn-route-schedules" class="floating-btn" type="button" title="Configurar Hora Ponto Inicial e Horário de Chegada das Linhas (Previsão de Atraso)">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span class="floating-btn-text">Horários</span>
-                </button>
-                <button id="btn-toggle-eta-alerts" class="floating-btn" type="button" title="Ativar ou desativar notificações e painel de atraso previsto no Mapa">
-                  <span id="btn-toggle-eta-icon">🔔</span>
-                  <span id="btn-toggle-eta-text" class="floating-btn-text">Notif: ON</span>
-                </button>
                 <div class="floating-dropdown-container">
-                  <button id="btn-map-more" class="floating-btn" title="Mais opções (KML, Conexão)">
+                  <button id="btn-map-more" class="floating-btn" title="Mais opções (Mapa, Rotas, Horários, Conexão)">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                       <circle cx="5" cy="12" r="2" />
                       <circle cx="12" cy="12" r="2" />
@@ -458,7 +421,35 @@
                     </svg>
                     <span class="floating-btn-text">Mais</span>
                   </button>
-                  <div id="map-more-menu" class="floating-dropdown-menu hidden">
+                  <div id="map-more-menu" class="floating-dropdown-menu hidden" style="min-width:230px;">
+                    <div style="padding:4px 8px 6px;border-bottom:1px solid var(--border);margin-bottom:4px;">
+                      <select id="map-layer-select" class="floating-select" style="width:100%;" title="Mudar estilo e trânsito do mapa">
+                        <option value="traffic" selected>Trânsito (Google)</option>
+                        <option value="streets">Ruas</option>
+                        <option value="satellite">Satélite HD</option>
+                      </select>
+                    </div>
+                    <button id="btn-toggle-routes-bar" class="floating-dropdown-item" type="button">
+                      <span>🛣️</span>
+                      <span id="btn-toggle-routes-bar-text">Rotas: ON</span>
+                    </button>
+                    <button id="btn-fit-all" class="floating-dropdown-item" type="button">
+                      <span>🎯</span>
+                      <span>Todos (26)</span>
+                    </button>
+                    <button id="btn-recenter" class="floating-dropdown-item" type="button">
+                      <span>🏠</span>
+                      <span>Garagem</span>
+                    </button>
+                    <button id="btn-route-schedules" class="floating-dropdown-item" type="button">
+                      <span>🕒</span>
+                      <span>Horários</span>
+                    </button>
+                    <button id="btn-toggle-eta-alerts" class="floating-dropdown-item" type="button">
+                      <span id="btn-toggle-eta-icon">🔔</span>
+                      <span id="btn-toggle-eta-text">Notif: ON</span>
+                    </button>
+                    <div style="border-top:1px solid var(--border);margin:4px 0;"></div>
                     <button id="btn-upload-kml" class="floating-dropdown-item">
                       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
                         stroke-width="2">
