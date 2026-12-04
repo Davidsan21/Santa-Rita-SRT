@@ -4635,6 +4635,24 @@
       }
     }
 
+    $('#btn-clear-all-overrides')?.addEventListener('click', async () => {
+      if (!window.confirm('Limpar todas as edições manuais dos veículos para seguir 100% a Auttran?')) return;
+      try {
+        const res = await fetch('/api/daily-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'clear_all_overrides' })
+        });
+        if (res.ok) {
+          setVehicleOverrides({});
+          syncTripsWithMapSidebar(selectedReportDate);
+          showToast('✓ Edições manuais limpas! Veículos seguindo 100% a Auttran.', 'success');
+        }
+      } catch (e) {
+        showToast('Erro ao limpar edições manuais.', 'danger');
+      }
+    });
+
     $('#btn-relatorio-sync-auttran')?.addEventListener('click', () => {
       syncAuttranDailyTrips(selectedReportDate, false);
     });

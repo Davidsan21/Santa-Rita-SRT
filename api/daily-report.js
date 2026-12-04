@@ -434,6 +434,11 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ ok: true, source: 'neon_postgresql', savedCount: savedSchedules });
       }
 
+      if (action === 'clear_all_overrides') {
+        await sql`TRUNCATE TABLE vehicle_overrides;`;
+        return res.status(200).json({ ok: true, cleared: true });
+      }
+
       if (action === 'delete_schedule') {
         const scheduleKey = String(body?.schedule_key || body?.scheduleKey || '').trim();
         const id = Number(body?.id || 0);
