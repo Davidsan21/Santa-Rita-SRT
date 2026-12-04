@@ -5532,7 +5532,32 @@
 
     // Navegação
     $$('.nav-btn').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      btn.addEventListener('click', async () => {
+        const tab = btn.dataset.tab;
+        if (!tab) return;
+        const protectedTabs = ['infra', 'parametros', 'seguranca'];
+        if (protectedTabs.includes(tab) && sessionStorage.getItem('srt_admin_tabs_unlocked') !== '1') {
+          const pwd = window.prompt('Área restrita. Digite a senha de acesso:');
+          if (!pwd) return;
+          try {
+            const res = await fetch('/api/daily-report', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'verify_admin_password', password: pwd })
+            });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok || !d.valid) {
+              showToast('Senha incorreta.', 'danger');
+              return;
+            }
+            sessionStorage.setItem('srt_admin_tabs_unlocked', '1');
+          } catch (e) {
+            showToast('Erro ao verificar senha.', 'danger');
+            return;
+          }
+        }
+        switchTab(tab);
+      });
     });
 
     // Chave Auttran persistente no navegador (preserva a chave adicionada pelo usuário mesmo fechando o navegador)

@@ -434,6 +434,13 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ ok: true, source: 'neon_postgresql', savedCount: savedSchedules });
       }
 
+      if (action === 'verify_admin_password') {
+        const pwd = String(body?.password || '');
+        const rows = await sql`SELECT config_value FROM system_config WHERE config_key = 'admin_tabs_password' LIMIT 1`.catch(() => []);
+        const expected = rows?.[0]?.config_value || 'Carro697884//@';
+        return res.status(200).json({ ok: true, valid: pwd === expected });
+      }
+
       if (action === 'clear_all_overrides') {
         await sql`TRUNCATE TABLE vehicle_overrides;`;
         return res.status(200).json({ ok: true, cleared: true });
