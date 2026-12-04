@@ -26,13 +26,14 @@ module.exports = async function handler(req, res) {
   // 1. GET — Consulta o histórico de mensagens e confirmação de leitura
   if (req.method === 'GET') {
     try {
+      await sql`ALTER TABLE dispatched_messages ADD COLUMN IF NOT EXISTS motorista TEXT DEFAULT '';`.catch(() => {});
       const limit = Math.min(200, Math.max(10, Number(req.query?.limit) || 100));
       const carro = req.query?.carro ? String(req.query.carro).trim() : null;
 
       let rows;
       if (carro) {
         rows = await sql`
-          SELECT id, carro, imei, msg, alarme, speed, max_speed, trigger_type, status, sent_by, sent_at, read_at
+          SELECT id, carro, motorista, imei, msg, alarme, speed, max_speed, trigger_type, status, sent_by, sent_at, read_at
           FROM dispatched_messages
           WHERE carro = ${carro}
           ORDER BY sent_at DESC
@@ -40,7 +41,7 @@ module.exports = async function handler(req, res) {
         `;
       } else {
         rows = await sql`
-          SELECT id, carro, imei, msg, alarme, speed, max_speed, trigger_type, status, sent_by, sent_at, read_at
+          SELECT id, carro, motorista, imei, msg, alarme, speed, max_speed, trigger_type, status, sent_by, sent_at, read_at
           FROM dispatched_messages
           ORDER BY sent_at DESC
           LIMIT ${limit}

@@ -3838,9 +3838,11 @@
     if (!tbody) return;
 
     if (!dispatchedMessagesList || dispatchedMessagesList.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:24px;color:#94a3b8;">Nenhuma mensagem registrada no Neon DB ainda. As mensagens automáticas e manuais aparecerão aqui.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:24px;color:#94a3b8;">Nenhuma mensagem registrada no Neon DB ainda. As mensagens automáticas e manuais aparecerão aqui.</td></tr>';
       return;
     }
+
+    const fleetList = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
 
     tbody.innerHTML = dispatchedMessagesList.map((msg) => {
       const isRead = msg.status === 'LIDA';
@@ -3872,10 +3874,14 @@
           </button>`
         : '<span style="color:#10b981;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><span>✓</span> Lida &amp; Confirmada</span>';
 
+      const veh = fleetList.find((x) => String(x.prefix || x.carro).trim() === String(msg.carro || '').trim());
+      const driverName = msg.motorista || (veh ? (veh.driver || veh.motorista) : '') || '—';
+
       return `
         <tr>
           <td><code style="font-size:11px;color:var(--text-muted);font-weight:700;">#${msg.id || '--'}</code></td>
           <td><strong style="color:var(--primary);font-size:12.5px;">Carro ${escHtml(msg.carro)}</strong></td>
+          <td><strong style="font-size:12px;color:var(--text);">${escHtml(driverName)}</strong></td>
           <td><code style="font-size:10.5px;color:var(--text-muted);">${escHtml(msg.imei || '--')}</code></td>
           <td>
             <div style="background:rgba(245,158,11,0.12);border-left:3px solid #d97706;padding:4px 8px;border-radius:0 4px 4px 0;font-size:12px;color:#92400e;font-weight:600;font-family:monospace;max-width:320px;word-break:break-word;">
@@ -4608,6 +4614,34 @@
     $('#btn-relatorio-sync-auttran')?.addEventListener('click', () => {
       syncAuttranDailyTrips(selectedReportDate, false);
     });
+    $('#btn-print-messages-report')?.addEventListener('click', () => {
+      const fleetList = (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function') ? window.SRT_SIM.getVehicles() : [];
+      const rowsHtml = (dispatchedMessagesList || []).map((msg) => {
+        const veh = fleetList.find((x) => String(x.prefix || x.carro).trim() === String(msg.carro || '').trim());
+        const driverName = msg.motorista || (veh ? (veh.driver || veh.motorista) : '') || '—';
+        const sentStr = msg.sent_at ? new Date(msg.sent_at).toLocaleString('pt-BR') : '--';
+        const readStr = msg.status === 'LIDA' ? `LIDA (${msg.read_at ? new Date(msg.read_at).toLocaleString('pt-BR') : 'Sim'})` : 'Aguardando [ENTER]';
+        const speedStr = msg.speed ? `${msg.speed} km/h (lim. ${msg.max_speed || 90})` : '--';
+        return `<tr>
+          <td>#${msg.id || '--'}</td>
+          <td><strong>Carro ${escHtml(msg.carro)}</strong></td>
+          <td><strong>${escHtml(driverName)}</strong></td>
+          <td>${escHtml(msg.msg)}</td>
+          <td>${speedStr}</td>
+          <td>${escHtml(msg.trigger_type === 'AUTO_EXCESSO_VELOCIDADE' ? 'Excesso Vel.' : 'CCO Manual')}</td>
+          <td>${sentStr}</td>
+          <td>${readStr}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="8" style="text-align:center;">Nenhum registro.</td></tr>';
+      const win = window.open('', '_blank', 'width=1050,height=750');
+      if (!win) { showToast('Permita pop-ups para imprimir.', 'warn'); return; }
+      win.document.open();
+      win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de Mensagens &amp; Velocidade</title><style>body{font-family:Arial,sans-serif;margin:18px;font-size:11px;color:#0f172a}h1{font-size:16px;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left}th{background:#f1f5f9}</style></head><body><h1>Santa Rita Turismo · Auditoria de Mensagens &amp; Excessos de Velocidade</h1><div>Gerado em: ${new Date().toLocaleString('pt-BR')}</div><table><thead><tr><th>ID</th><th>Carro</th><th>Motorista</th><th>Mensagem</th><th>Vel. Disparo</th><th>Tipo</th><th>Data/Hora Envio</th><th>Status / Leitura</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { try { win.print(); } catch (e) {} }, 300);
+    });
+
     $('#btn-relatorio-print')?.addEventListener('click', () => {
       window.print();
     });
