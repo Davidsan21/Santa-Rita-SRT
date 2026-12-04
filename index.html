@@ -401,17 +401,6 @@
                   </svg>
                   <span class="floating-btn-text">Lista</span>
                 </button>
-                <div class="floating-select-box">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
-                    <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
-                    <line x1="8" y1="2" x2="8" y2="18" />
-                    <line x1="16" y1="6" x2="16" y2="22" />
-                  </svg>
-                  <select id="map-style-select" title="Estilo / Camada do Mapa">
-                    <option value="traffic" selected>Trânsito (Google)</option>
-                    <option value="traffic_sat">Trânsito + Satélite</option>
-                    <option value="google_roads">Google Ruas</option>
-                    <option value="dark">Escuro CCO</option>
                 <div class="floating-dropdown-container">
                   <button id="btn-map-more" class="floating-btn" title="Mais opções (Mapa, Rotas, Horários, Conexão)">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
@@ -423,8 +412,11 @@
                   </button>
                   <div id="map-more-menu" class="floating-dropdown-menu hidden" style="min-width:230px;">
                     <div style="padding:4px 8px 6px;border-bottom:1px solid var(--border);margin-bottom:4px;">
-                      <select id="map-layer-select" class="floating-select" style="width:100%;" title="Mudar estilo e trânsito do mapa">
+                      <select id="map-style-select" class="floating-select" style="width:100%;" title="Estilo / Camada do Mapa">
                         <option value="traffic" selected>Trânsito (Google)</option>
+                        <option value="traffic_sat">Trânsito + Satélite</option>
+                        <option value="google_roads">Google Ruas</option>
+                        <option value="dark">Escuro CCO</option>
                         <option value="streets">Ruas</option>
                         <option value="satellite">Satélite HD</option>
                       </select>
