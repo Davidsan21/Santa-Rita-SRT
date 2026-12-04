@@ -124,7 +124,7 @@ window.SRT_MAP = (function () {
     const wHat = Math.round(34 * hatScale);
     const hHat = Math.round(23 * hatScale);
     const themeOverlayHtml = busTheme === 'natal'
-      ? `<svg viewBox="0 0 36 24" width="${wHat}" height="${hHat}" style="position:absolute;top:-4px;left:50%;transform:translateX(-50%) rotate(-10deg);pointer-events:none;z-index:5;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));">
+      ? `<svg viewBox="0 0 36 24" width="${wHat}" height="${hHat}" style="position:absolute;top:-12px;left:50%;transform:translateX(-50%) rotate(-10deg);pointer-events:none;z-index:10;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));">
           <path d="M6 18 C8 6, 22 2, 29 9 C25 11, 24 15, 25 18 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.2"/>
           <rect x="4" y="16" width="23" height="5" rx="2.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
           <circle cx="30" cy="9" r="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
@@ -138,7 +138,7 @@ window.SRT_MAP = (function () {
     const html = `
       <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
         <div style="position:relative;width:42px;height:62px;display:flex;align-items:center;justify-content:center;${selGlow}">
-          <svg viewBox="0 0 38 60" width="36" height="58" style="transform:rotate(${angle}deg);overflow:visible;">
+          <svg viewBox="0 0 38 60" width="36" height="58" style="position:relative;z-index:1;transform:rotate(${angle}deg);overflow:visible;">
             <!-- Contorno externo branco de alto contraste -->
             <rect x="2.2" y="1.2" width="33.6" height="57.6" rx="6.8" fill="none" stroke="#ffffff" stroke-width="3" />
             <!-- Retrovisores dianteiros -->
