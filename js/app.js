@@ -699,6 +699,19 @@
       reason = 'Parado no trânsito / congestionamento (0-11 km/h)';
     } else {
       // Ignição desligada / estacionado
+      if (!v.ignOn && nowMin >= endMin) {
+        v.etaInfo = {
+          ...sched,
+          isActive: false,
+          isDelayed: false,
+          arrived: true,
+          distKm: 0,
+          etaStr: sched.hChegada,
+          delayMin: 0,
+          reason: 'Veículo estacionado após horário programado'
+        };
+        return v.etaInfo;
+      }
       if (nowMin >= startMin) {
         effectiveSpeed = 38;
         reason = 'Veículo ainda não iniciou deslocamento';
