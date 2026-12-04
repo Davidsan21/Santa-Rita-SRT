@@ -10,8 +10,9 @@ const DEFAULT_NEON_URL =
 
 function hhmmFromTs(ts) {
   if (!ts || typeof ts !== 'string') return '';
+  if (ts.startsWith('0000-00-00') || /\b00:00:00\b/.test(ts)) return '';
   const m = ts.match(/\b(\d{2}:\d{2})/);
-  return m ? m[1] : '';
+  return m && m[1] !== '00:00' ? m[1] : '';
 }
 
 module.exports = async function handler(req, res) {
