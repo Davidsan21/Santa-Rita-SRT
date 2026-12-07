@@ -389,6 +389,23 @@
     return found || null;
   }
 
+  function getEtaConfig() {
+    const def = { delayMin: 3, preMin: 20, entradaExtMin: 60, postMin: 90, arrivalMeters: 350, baseSpeed: 40 };
+    try {
+      const raw = JSON.parse(localStorage.getItem('srt_eta_config_v1') || '{}');
+      return {
+        delayMin: Number.isFinite(Number(raw.delayMin)) ? Number(raw.delayMin) : def.delayMin,
+        preMin: Number.isFinite(Number(raw.preMin)) ? Number(raw.preMin) : def.preMin,
+        entradaExtMin: Number.isFinite(Number(raw.entradaExtMin)) ? Number(raw.entradaExtMin) : def.entradaExtMin,
+        postMin: Number.isFinite(Number(raw.postMin)) ? Number(raw.postMin) : def.postMin,
+        arrivalMeters: Number.isFinite(Number(raw.arrivalMeters)) ? Number(raw.arrivalMeters) : def.arrivalMeters,
+        baseSpeed: Number.isFinite(Number(raw.baseSpeed)) ? Number(raw.baseSpeed) : def.baseSpeed
+      };
+    } catch (e) {
+      return def;
+    }
+  }
+
   function getLegCompletionKey(sched, v) {
     const pref = String(v?.prefix || v?.carro || sched?.carro || '').trim();
     const linha = normalizeRouteName(sched?.linha || '');
@@ -510,8 +527,8 @@
         if (isDone) {
           // Perna já finalizada no ponto final: cede espaço para a próxima perna (ex.: Saída S)
           phaseScore = -5000 + startMin;
-        } else if (esCode === 'E' && checkNow >= startMin && checkNow <= endMin + 60) {
-          // Entrada (E) ainda não finalizada: mantém monitorando até chegar no cliente (até +60m)
+        } else if (esCode === 'E' && checkNow >= startMin && checkNow <= endMin + getEtaConfig().entradaExtMin) {
+          // Entrada (E) ainda não finalizada: mantém monitorando até chegar no cliente
           phaseScore = 8000 + startMin;
         } else if (checkNow >= startMin && checkNow <= endMin) {
           // Em andamento agora: prioriza a partida mais recente
@@ -609,9 +626,10 @@
     let nowMin = nowMinRaw;
     if (nowMin < startMin - 180) nowMin += 1440;
 
-    // Verifica se está dentro da janela ativa de monitoramento (20 min antes até 90 min após chegada prog)
+    // Verifica se está dentro da janela ativa de monitoramento
+    const etaCfg = getEtaConfig();
     const isManualSchedule = sched.source === 'Manual no Veículo';
-    const isActiveWindow = nowMin >= startMin - 20 && nowMin <= endMin + 90;
+    const isActiveWindow = nowMin >= startMin - etaCfg.preMin && nowMin <= endMin + etaCfg.postMin;
 
     // Verifica se no relatório do dia essa viagem já constou como Terminada ou se já chegou no ponto final hoje
     const esLabel = String(sched.entrSaida || 'E').toUpperCase() === 'S' ? 'Saída (S)' : 'Entrada (E)';
@@ -675,7 +693,7 @@
       }
     }
 
-    if (distKm !== null && distKm <= 0.35) {
+    if (distKm !== null && distKm <= (etaCfg.arrivalMeters / 1000)) {
       const done = markLegCompleted(sched, v, nowMin);
       v.etaInfo = {
         ...sched,
@@ -4695,6 +4713,40 @@
         syncAuttranDailyTrips(todayIso, true);
       }
     }, 120000);
+
+    const etaForm = $('#form-eta-config');
+    if (etaForm) {
+      const fillEtaForm = () => {
+        const c = getEtaConfig();
+        if ($('#cfg-eta-delay-min')) $('#cfg-eta-delay-min').value = c.delayMin;
+        if ($('#cfg-eta-pre-min')) $('#cfg-eta-pre-min').value = c.preMin;
+        if ($('#cfg-eta-entrada-ext')) $('#cfg-eta-entrada-ext').value = c.entradaExtMin;
+        if ($('#cfg-eta-post-min')) $('#cfg-eta-post-min').value = c.postMin;
+        if ($('#cfg-eta-arrival-m')) $('#cfg-eta-arrival-m').value = c.arrivalMeters;
+        if ($('#cfg-eta-base-speed')) $('#cfg-eta-base-speed').value = c.baseSpeed;
+      };
+      fillEtaForm();
+      etaForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nextCfg = {
+          delayMin: Number($('#cfg-eta-delay-min')?.value ?? 3),
+          preMin: Number($('#cfg-eta-pre-min')?.value ?? 20),
+          entradaExtMin: Number($('#cfg-eta-entrada-ext')?.value ?? 60),
+          postMin: Number($('#cfg-eta-post-min')?.value ?? 90),
+          arrivalMeters: Number($('#cfg-eta-arrival-m')?.value ?? 350),
+          baseSpeed: Number($('#cfg-eta-base-speed')?.value ?? 40)
+        };
+        localStorage.setItem('srt_eta_config_v1', JSON.stringify(nextCfg));
+        syncTripsWithMapSidebar(selectedReportDate);
+        showToast('✓ Tolerâncias de previsão salvas e aplicadas!', 'success');
+      });
+      $('#btn-reset-eta-config')?.addEventListener('click', () => {
+        localStorage.removeItem('srt_eta_config_v1');
+        fillEtaForm();
+        syncTripsWithMapSidebar(selectedReportDate);
+        showToast('Tolerâncias restauradas para o padrão.', 'info');
+      });
+    }
 
     const busThemeThemes = [
       { id: 'normal', icon: '🚌', label: 'Tema: Padrão' },

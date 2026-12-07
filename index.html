@@ -243,6 +243,15 @@
             <span id="bus-theme-label">Tema: Padrão</span>
           </span>
         </button>
+        <button class="nav-btn" data-tab="previsao-config" type="button" title="Configurar tolerâncias e regras da Previsão de Chegada (ETA)">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+            <span>Previsão &amp; Tolerância</span>
+          </span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -995,6 +1004,54 @@
               <input id="bus-theme-size" type="range" min="0.8" max="1.6" step="0.1" value="1.2" style="flex:1;max-width:220px;" />
               <span id="bus-theme-size-val" class="mono" style="font-size:12px;font-weight:700;">1.2x</span>
             </div>
+          </div>
+        </section>
+
+        <!-- VIEW: CONFIGURAÇÃO DE PREVISÃO & TOLERÂNCIAS (ETA) -->
+        <section id="view-previsao-config" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Previsão de Chegada (ETA) &amp; Tolerâncias</h2>
+              <span class="muted" style="font-size:12.5px;">Ajuste as tolerâncias de atraso, janela da viagem, chegada e velocidade base sem precisar mexer no código.</span>
+            </div>
+          </div>
+          <div class="panel-card" style="max-width:680px;">
+            <form id="form-eta-config" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">
+              <div>
+                <label for="cfg-eta-delay-min" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Tolerância para alertar atraso (minutos)</label>
+                <input id="cfg-eta-delay-min" type="number" min="0" max="60" value="3" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700;" />
+                <small class="muted">Só fica vermelho quando o atraso passar desse valor.</small>
+              </div>
+              <div>
+                <label for="cfg-eta-pre-min" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Antecedência antes da partida (minutos)</label>
+                <input id="cfg-eta-pre-min" type="number" min="5" max="120" value="20" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700;" />
+                <small class="muted">Quanto tempo antes da partida começa a mostrar a previsão.</small>
+              </div>
+              <div>
+                <label for="cfg-eta-entrada-ext" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Estender Entrada (E) até chegar (minutos)</label>
+                <input id="cfg-eta-entrada-ext" type="number" min="10" max="180" value="60" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700;" />
+                <small class="muted">Tempo extra mantendo a Entrada (E) ativa se ainda não chegou.</small>
+              </div>
+              <div>
+                <label for="cfg-eta-post-min" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Janela após chegada programada (minutos)</label>
+                <input id="cfg-eta-post-min" type="number" min="15" max="240" value="90" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700;" />
+                <small class="muted">Tempo máximo de monitoramento após o horário previsto.</small>
+              </div>
+              <div>
+                <label for="cfg-eta-arrival-m" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Raio de chegada no ponto final (metros)</label>
+                <input id="cfg-eta-arrival-m" type="number" min="100" max="2000" step="50" value="350" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700;" />
+                <small class="muted">Distância para considerar que o carro chegou e finalizar.</small>
+              </div>
+              <div>
+                <label for="cfg-eta-base-speed" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Velocidade média base (km/h)</label>
+                <input id="cfg-eta-base-speed" type="number" min="15" max="80" value="40" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700;" />
+                <small class="muted">Referência usada junto com a velocidade real do GPS.</small>
+              </div>
+              <div style="grid-column:1 / -1;display:flex;gap:10px;padding-top:8px;border-top:1px solid var(--border);">
+                <button type="submit" class="btn btn-primary btn-sm" style="font-weight:700;">Salvar Tolerâncias</button>
+                <button type="button" id="btn-reset-eta-config" class="btn btn-outline btn-sm">Restaurar Padrão</button>
+              </div>
+            </form>
           </div>
         </section>
 
