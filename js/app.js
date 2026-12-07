@@ -510,8 +510,11 @@
         if (isDone) {
           // Perna já finalizada no ponto final: cede espaço para a próxima perna (ex.: Saída S)
           phaseScore = -5000 + startMin;
+        } else if (esCode === 'E' && checkNow >= startMin && checkNow <= endMin + 30) {
+          // Entrada (E) ainda não finalizada: mantém monitorando até chegar no cliente
+          phaseScore = 8000 + startMin;
         } else if (checkNow >= startMin && checkNow <= endMin) {
-          // Em andamento agora: prioriza a partida mais recente (ex.: S 07:00 sobre E 05:10)
+          // Em andamento agora: prioriza a partida mais recente
           phaseScore = 5000 + startMin;
         } else if (checkNow < startMin) {
           // Pré-partida: prioriza a próxima partida mais próxima
