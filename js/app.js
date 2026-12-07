@@ -2046,15 +2046,19 @@
 
   const DAILY_REPORT_STORAGE_KEY = 'srt_daily_reports_v3';
 
+  const dailyReportMemoryCache = {};
+
   function getSavedDailyReports() {
+    let parsed = {};
     try {
       const raw = localStorage.getItem(DAILY_REPORT_STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) parsed = JSON.parse(raw) || {};
     } catch (e) {}
-    return {};
+    return { ...parsed, ...dailyReportMemoryCache };
   }
 
   function saveDailyReportData(dateStr, items) {
+    dailyReportMemoryCache[dateStr] = Array.isArray(items) ? items : [];
     try {
       const allReports = getSavedDailyReports();
       allReports[dateStr] = items;
