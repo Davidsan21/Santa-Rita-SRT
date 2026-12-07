@@ -2058,8 +2058,17 @@
     try {
       const allReports = getSavedDailyReports();
       allReports[dateStr] = items;
+      // Mantém apenas os últimos 3 dias no localStorage para não estourar o limite de 5 MB
+      const keys = Object.keys(allReports).sort();
+      while (keys.length > 3) {
+        delete allReports[keys.shift()];
+      }
       localStorage.setItem(DAILY_REPORT_STORAGE_KEY, JSON.stringify(allReports));
-    } catch (e) {}
+    } catch (e) {
+      try {
+        localStorage.setItem(DAILY_REPORT_STORAGE_KEY, JSON.stringify({ [dateStr]: items }));
+      } catch (e2) {}
+    }
   }
 
   function subtractMinutes(timeStr, mins) {
