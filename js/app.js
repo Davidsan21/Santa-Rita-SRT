@@ -3923,7 +3923,12 @@
         <tr>
           <td><code style="font-size:11px;color:var(--text-muted);font-weight:700;">#${msg.id || '--'}</code></td>
           <td><strong style="color:var(--primary);font-size:12.5px;">Carro ${escHtml(msg.carro)}</strong></td>
-          <td><strong style="font-size:12px;color:var(--text);">${escHtml(driverName)}</strong></td>
+          <td>
+            <div style="display:inline-flex;align-items:center;gap:4px;">
+              <input type="text" list="srt-drivers-datalist" class="msg-inline-motorista" data-id="${msg.id}" value="${escHtml(driverName === '—' ? '' : driverName)}" placeholder="Motorista" style="width:145px;padding:3px 6px;border:1px solid var(--border);border-radius:5px;background:var(--surface-2);color:var(--text);font-size:11.5px;font-weight:700;" />
+              <button type="button" class="btn btn-primary btn-xs btn-save-msg-driver" data-id="${msg.id}" style="padding:3px 6px;font-size:10px;">OK</button>
+            </div>
+          </td>
           <td><code style="font-size:10.5px;color:var(--text-muted);">${escHtml(msg.imei || '--')}</code></td>
           <td>
             <div style="background:rgba(245,158,11,0.12);border-left:3px solid #d97706;padding:4px 8px;border-radius:0 4px 4px 0;font-size:12px;color:#92400e;font-weight:600;font-family:monospace;max-width:320px;word-break:break-word;">
@@ -3939,6 +3944,34 @@
         </tr>
       `;
     }).join('');
+
+    tbody.querySelectorAll('.btn-save-msg-driver').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.id || 0);
+        const inp = tbody.querySelector(`.msg-inline-motorista[data-id="${id}"]`);
+        if (!id || !inp) return;
+        const motorista = inp.value.trim();
+        btn.disabled = true;
+        btn.textContent = '...';
+        try {
+          const res = await fetch('/api/send-message', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'update_message_driver', id, motorista })
+          });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok || !d.ok) throw new Error(d?.error || 'Erro ao salvar');
+          const target = dispatchedMessagesList.find((x) => Number(x.id) === id);
+          if (target) target.motorista = motorista;
+          showToast(`✓ Motorista "${motorista || '—'}" salvo no registro #${id}!`, 'success');
+        } catch (err) {
+          showToast(`Erro ao salvar motorista: ${err.message}`, 'danger');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'OK';
+        }
+      });
+    });
 
     $$('.btn-ack-msg', tbody).forEach((btn) => {
       btn.addEventListener('click', async () => {

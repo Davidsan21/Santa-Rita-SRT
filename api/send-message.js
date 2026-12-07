@@ -66,6 +66,19 @@ module.exports = async function handler(req, res) {
     body = req.body;
   }
 
+  if (body?.action === 'update_message_driver') {
+    const id = Number(body?.id || 0);
+    const motorista = String(body?.motorista || '').trim();
+    if (!id) return res.status(400).json({ ok: false, error: 'ID obrigatório' });
+    try {
+      await sql`ALTER TABLE dispatched_messages ADD COLUMN IF NOT EXISTS motorista TEXT DEFAULT '';`.catch(() => {});
+      await sql`UPDATE dispatched_messages SET motorista = ${motorista} WHERE id = ${id};`;
+      return res.status(200).json({ ok: true, id, motorista });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+
   // 2. Confirmação de Leitura [ENTER no Aparelho pelo Motorista]
   const isAck = req.query?.action === 'ack' || body.action === 'ack';
   if (isAck) {
