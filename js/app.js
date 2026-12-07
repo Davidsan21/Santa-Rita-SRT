@@ -5623,7 +5623,7 @@
       btn.addEventListener('click', async () => {
         const tab = btn.dataset.tab;
         if (!tab) return;
-        const protectedTabs = ['infra', 'parametros', 'seguranca'];
+        const protectedTabs = ['infra', 'parametros', 'seguranca', 'previsao-config'];
         if (protectedTabs.includes(tab) && sessionStorage.getItem('srt_admin_tabs_unlocked') !== '1') {
           const pwd = window.prompt('Área restrita. Digite a senha de acesso:');
           if (!pwd) return;
