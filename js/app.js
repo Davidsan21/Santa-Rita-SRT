@@ -994,7 +994,6 @@
             <span class="pill pill-info" style="font-size:10px;">${escHtml(s.cliente)}</span>
             ${s.turno ? `<div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${escHtml(s.turno)}</div>` : ''}
           </td>
-          <td><strong>${escHtml(s.motorista || '—')}</strong></td>
           <td class="mono"><strong>${escHtml(s.carro || '—')}</strong> ${s.mod_veic ? `<small class="muted">(${escHtml(s.mod_veic)})</small>` : ''}</td>
           <td><strong>${escHtml(s.linha)}</strong></td>
           <td style="text-align:center;"><span class="pill ${s.entr_saida === 'S' ? 'pill-warn' : 'pill-ok'}" style="font-size:10px;padding:1px 6px;">${escHtml(s.entr_saida || 'E')}</span></td>
