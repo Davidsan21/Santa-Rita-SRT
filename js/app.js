@@ -438,6 +438,53 @@
     return legs[key];
   }
 
+  function getOfficialArrivalTarget(cliente, linha, hPartida) {
+    const cli = String(cliente || '').toUpperCase().trim();
+    const ln = normalizeRouteName(linha || '');
+    const pMin = parseTimeToMinutes(hPartida);
+    const isManha = pMin !== null ? pMin < 11 * 60 : true;
+    const isTarde = pMin !== null ? (pMin >= 11 * 60 && pMin < 19 * 60) : false;
+    const isNoite = pMin !== null ? pMin >= 19 * 60 : false;
+
+    if (cli === 'HSV' && (ln.includes('ROTA') || ln.includes('LINHA'))) {
+      return isManha ? { hChegada: '06:45', tolMin: 15 } : { hChegada: '18:45', tolMin: 15 };
+    }
+    if (cli === 'MUN') {
+      if (ln.includes('NAC') || ln.includes('AUGUSTA') || (ln.includes('CARMELA') && ln.includes('ADM'))) {
+        return { hChegada: '07:40', tolMin: 10 };
+      }
+      if (ln.includes('1') && (ln.includes('TABO') || ln.includes('CUMBICA') || ln.includes('PIRAT') || ln.includes('CARMELA'))) {
+        return { hChegada: '05:40', tolMin: 10 };
+      }
+      if (ln.includes('2') || isTarde) {
+        return { hChegada: '12:40', tolMin: 10 };
+      }
+      if (ln.includes('3') || isNoite) {
+        return { hChegada: '21:40', tolMin: 10 };
+      }
+    }
+    if (cli === 'OI') {
+      if (ln.includes('FERRAZ')) return { hChegada: '06:30', tolMin: 10 };
+      if (ln.includes('1') || isManha) return { hChegada: '05:30', tolMin: 10 };
+      if (ln.includes('2') || isTarde) return { hChegada: '13:30', tolMin: 10 };
+      if (ln.includes('3') || isNoite) return { hChegada: '21:30', tolMin: 10 };
+    }
+    if (cli === 'MIN') {
+      if (ln.includes('1') || isManha) return { hChegada: '05:10', tolMin: 10 };
+      if (ln.includes('2') || isTarde) return { hChegada: '13:30', tolMin: 10 };
+      if (ln.includes('3') || isNoite) return { hChegada: '22:00', tolMin: 10 };
+    }
+    if (cli === 'TERM') {
+      if (isManha) return { hChegada: '07:30', tolMin: 10 };
+      if (isTarde) {
+        const dow = new Date().getDay();
+        return { hChegada: dow === 5 ? '13:30' : '14:30', tolMin: 10 };
+      }
+      if (isNoite) return { hChegada: '20:40', tolMin: 10 };
+    }
+    return null;
+  }
+
   function findActiveScheduleForVehicle(v) {
     const pref = String(v.prefix || v.carro || '').trim();
     const ov = window.SRT_GET_VEHICLE_OVERRIDE ? window.SRT_GET_VEHICLE_OVERRIDE(pref) : null;
@@ -505,7 +552,10 @@
 
     pool.forEach((s) => {
       const hP = s.h_partida || s.hPartida;
-      const hC = s.h_chegada || s.hChegada || '';
+      const esCode = String(s.entr_saida || s.entrSaida || 'E').toUpperCase();
+      const officialTarget = esCode === 'E' ? getOfficialArrivalTarget(s.cliente || vCli, s.linha, hP) : null;
+      const hC = (officialTarget && officialTarget.hChegada) ? officialTarget.hChegada : (s.h_chegada || s.hChegada || '');
+      const tolMin = (officialTarget && Number.isFinite(officialTarget.tolMin)) ? officialTarget.tolMin : Number(s.tolerancia_min ?? s.toleranciaMin ?? 0);
       const ligar = s.ligar_ate_hor || s.ligarAteHor || '';
       const startMin = parseTimeToMinutes(hP);
       if (startMin === null) return;
