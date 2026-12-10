@@ -4,7 +4,7 @@
   "description": "Sistema de Telemetria e Monitoramento de Frota - Santa Rita Turismo",
   "main": "index.html",
   "scripts": {
-    "start": "serve ."
+    "start": "node local-server.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
