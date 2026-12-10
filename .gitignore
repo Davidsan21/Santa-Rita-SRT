@@ -1,8 +1,4 @@
+.env
+.env.*
 node_modules/
-package-lock.json
-auttran-session.json
-.vercel
-.DS_Store
-Thumbs.db
-*.log
-
+telemetry_history_local/

@@ -4,8 +4,6 @@
  */
 const { neon } = require('@neondatabase/serverless');
 
-const DEFAULT_NEON_URL =
-  'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -16,7 +14,7 @@ module.exports = async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || DEFAULT_NEON_URL;
+  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   const sql = neon(dbUrl);
 
   try {

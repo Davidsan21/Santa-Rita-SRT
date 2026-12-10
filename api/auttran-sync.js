@@ -16,27 +16,26 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const DEFAULT_AUTTRAN_SID = 'b80d8b3595bf844d5eadfacdf66dd0f1';
-  const DEFAULT_NEON_URL =
-    'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
-
   let effectiveSid = String(body?.sid || req.query?.sid || process.env.AUTTRAN_SID || '').trim();
 
   // Se o SID não veio no request, busca do banco Neon PostgreSQL (system_config)
-  if (!effectiveSid || effectiveSid === DEFAULT_AUTTRAN_SID) {
+  if (!effectiveSid) {
     try {
-      const { neon } = require('@neondatabase/serverless');
-      const sql = neon(process.env.DATABASE_URL || process.env.POSTGRES_URL || DEFAULT_NEON_URL);
-      const rows = await sql`SELECT config_value FROM system_config WHERE config_key = 'auttran_sid' LIMIT 1`;
-      if (rows && rows.length > 0 && rows[0].config_value) {
-        effectiveSid = rows[0].config_value.trim();
+      const dbUrlCfg = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+      if (dbUrlCfg) {
+        const { neon } = require('@neondatabase/serverless');
+        const sql = neon(dbUrlCfg);
+        const rows = await sql`SELECT config_value FROM system_config WHERE config_key = 'auttran_sid' LIMIT 1`;
+        if (rows && rows.length > 0 && rows[0].config_value) {
+          effectiveSid = rows[0].config_value.trim();
+        }
       }
     } catch (e) {
       // Mantém o fallback local se o banco falhar
     }
   }
 
-  const sid = effectiveSid || DEFAULT_AUTTRAN_SID;
+  const sid = effectiveSid;
   const username = String(body.username || process.env.AUTTRAN_USERNAME || 'David.santos').trim();
   const userid = String(body.userid || process.env.AUTTRAN_USERID || '8').trim();
   const city = String(body.city || process.env.AUTTRAN_CITY || 'SANTARITATURISMO').trim();
@@ -152,9 +151,7 @@ module.exports = async function handler(req, res) {
       }));
 
     // Gravação automática de excesso de velocidade (telemetry_history desativado no Neon para manter banco leve)
-    const defaultNeonUrl =
-      'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
-    const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || defaultNeonUrl;
+    const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
     if (dbUrl && updates.length > 0) {
       try {
         const { neon } = require('@neondatabase/serverless');

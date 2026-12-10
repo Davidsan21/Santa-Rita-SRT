@@ -4,9 +4,6 @@
  */
 const https = require('https');
 
-const DEFAULT_AUTTRAN_SID = 'cc831f8228aa613dbba8eddfca774d62';
-const DEFAULT_NEON_URL =
-  'postgresql://neondb_owner:npg_GkmxUb3EDR0O@ep-lively-thunder-b6w3ew0m-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require';
 
 function hhmmFromTs(ts) {
   if (!ts || typeof ts !== 'string') return '';
@@ -39,13 +36,15 @@ module.exports = async function handler(req, res) {
 
   if (!sid) {
     try {
-      const { neon } = require('@neondatabase/serverless');
-      const sql = neon(process.env.DATABASE_URL || process.env.POSTGRES_URL || DEFAULT_NEON_URL);
-      const rows = await sql`SELECT config_value FROM system_config WHERE config_key = 'auttran_sid' LIMIT 1`;
-      if (rows?.[0]?.config_value) sid = rows[0].config_value.trim();
+      const dbUrlCfg = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+      if (dbUrlCfg) {
+        const { neon } = require('@neondatabase/serverless');
+        const sql = neon(dbUrlCfg);
+        const rows = await sql`SELECT config_value FROM system_config WHERE config_key = 'auttran_sid' LIMIT 1`;
+        if (rows?.[0]?.config_value) sid = rows[0].config_value.trim();
+      }
     } catch (e) {}
   }
-  sid = sid || DEFAULT_AUTTRAN_SID;
 
   const username = String(body?.username || process.env.AUTTRAN_USERNAME || 'David.santos').trim();
   const userid = String(body?.userid || process.env.AUTTRAN_USERID || '8').trim();
