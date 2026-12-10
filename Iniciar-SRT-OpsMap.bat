@@ -12,7 +12,7 @@ echo Mantenha esta janela aberta enquanto usa o mapa.
 echo.
 
 start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:8080"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve.ps1" -Port 8080
+node "%~dp0local-server.js"
 
 if errorlevel 1 (
   echo.
