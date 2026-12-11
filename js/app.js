@@ -2540,7 +2540,8 @@
             const date = btn.dataset.date;
             const start = btn.dataset.start;
             const end = btn.dataset.end;
-            openReplayFromDailyReport(carro, date, start, end);
+            const found = filtered.find((i) => String(i.carro) === String(carro) && String(i.date) === String(date) && (i.garagemSaidaReal === start || i.garagemSaidaProg === start));
+            openReplayFromDailyReport(carro, date, start, end, found);
           });
         });
       }
@@ -2593,7 +2594,7 @@
     if (modal) modal.classList.add('hidden');
   }
 
-  function openReplayFromDailyReport(carroPrefix, dateStr, startTime, endTime) {
+  function openReplayFromDailyReport(carroPrefix, dateStr, startTime, endTime, reportTrip) {
     const allVeh = window.SRT_SIM.getVehicles();
     const v = allVeh.find((veh) => String(veh.prefix || veh.carro) === String(carroPrefix)) || {
       id: carroPrefix,
@@ -2625,7 +2626,8 @@
         startDate: dateStr,
         endDate: dateStr,
         startTime: startTime || '05:00',
-        endTime: endTime || '23:59'
+        endTime: endTime || '23:59',
+        trip: reportTrip || null
       });
     }
 
@@ -6053,14 +6055,21 @@
       if (replayEndTime) replayEndTime.value = eTime;
 
       const dateLabel = sDate === todayIso ? 'Hoje' : sDate === yesterdayIso ? 'Ontem' : sDate;
-      const allTrips = window.SRT_TRIPS_DATA || [];
-      const vehTrips = allTrips.filter(t => String(t.carro) === String(v.prefix || v.carro));
-      const tripMatched = vehTrips.find(t => {
-        const tStart = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : t.hProgSaida;
-        return tStart >= sTime && tStart <= eTime;
-      }) || vehTrips[0];
-      const tripInfo = tripMatched ? ` · ${tripMatched.linha} (${tripMatched.itinerario})` : (v.cliente ? ` · Operação ${v.cliente}` : '');
-      const driverInfo = tripMatched ? ` · Motorista: ${tripMatched.motorista}` : '';
+      let tripMatched = customParams?.trip || null;
+      if (!tripMatched) {
+        const allTrips = window.SRT_TRIPS_DATA || [];
+        const vehTrips = allTrips.filter(t => String(t.carro) === String(v.prefix || v.carro));
+        tripMatched = vehTrips.find(t => {
+          const tStart = t.hRealSaida && t.hRealSaida !== '--:--' ? t.hRealSaida : t.hProgSaida;
+          return tStart >= sTime && tStart <= eTime;
+        }) || vehTrips[0];
+      }
+      const linhaLabel = tripMatched ? (tripMatched.linha || '') : '';
+      const sentidoLabel = tripMatched ? (tripMatched.itinerario || tripMatched.sentido || '') : '';
+      const tripInfo = tripMatched && linhaLabel
+        ? ` · ${linhaLabel}${sentidoLabel ? ` (${sentidoLabel})` : ''}`
+        : (v.cliente ? ` · Operação ${v.cliente}` : '');
+      const driverInfo = tripMatched && tripMatched.motorista ? ` · Motorista: ${tripMatched.motorista}` : '';
       replayVehTitle.textContent = `Carro ${v.prefix || v.carro}${tripInfo}${driverInfo} (${dateLabel})`;
       if (replayPeriodBadge) replayPeriodBadge.textContent = `${sTime} → ${eTime} (Buscando...)`;
 
