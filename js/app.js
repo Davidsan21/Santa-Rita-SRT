@@ -4854,6 +4854,45 @@
       });
     }
 
+    const modalCustomReplay = $('#modal-custom-replay');
+    const closeCustomReplay = () => modalCustomReplay?.classList.add('hidden');
+    $('#btn-open-custom-replay')?.addEventListener('click', () => {
+      const dateInput = $('#custom-replay-date');
+      if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+      const carrosDl = $('#custom-replay-carros');
+      if (carrosDl && window.SRT_SIM?.getVehicles) {
+        carrosDl.innerHTML = window.SRT_SIM.getVehicles()
+          .map((v) => `<option value="${escHtml(v.prefix || v.carro)}">Carro ${escHtml(v.prefix || v.carro)}${v.cliente ? ` (${escHtml(v.cliente)})` : ''}</option>`)
+          .join('');
+      }
+      const linhasDl = $('#custom-replay-linhas');
+      if (linhasDl && Array.isArray(window.SRT_SIM?.ROUTES)) {
+        const seen = new Set();
+        linhasDl.innerHTML = window.SRT_SIM.ROUTES
+          .filter((r) => r.name && !seen.has(r.name) && seen.add(r.name))
+          .map((r) => `<option value="${escHtml(r.name)}"></option>`)
+          .join('');
+      }
+      modalCustomReplay?.classList.remove('hidden');
+      $('#custom-replay-carro')?.focus();
+    });
+    $('#btn-close-custom-replay')?.addEventListener('click', closeCustomReplay);
+    $('#btn-cancel-custom-replay')?.addEventListener('click', closeCustomReplay);
+    $('#form-custom-replay')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dateStr = $('#custom-replay-date')?.value || new Date().toISOString().slice(0, 10);
+      const startTime = $('#custom-replay-start')?.value || '00:00';
+      const endTime = $('#custom-replay-end')?.value || '23:59';
+      const carro = ($('#custom-replay-carro')?.value || '').trim();
+      const linha = ($('#custom-replay-linha')?.value || '').trim();
+      if (!carro) {
+        showToast('Informe o prefixo do carro.', 'warning');
+        return;
+      }
+      closeCustomReplay();
+      openReplayFromDailyReport(carro, dateStr, startTime, endTime, linha ? { linha } : null);
+    });
+
     $('#btn-clear-all-overrides')?.addEventListener('click', async () => {
       if (!window.confirm('Limpar todas as edições manuais dos veículos para seguir 100% a Auttran?')) return;
       try {

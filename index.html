@@ -480,6 +480,10 @@
                       </svg>
                       <span>Conectar Auttran Ao Vivo</span>
                     </button>
+                    <button id="btn-open-custom-replay" class="floating-dropdown-item" type="button" title="Abrir Replay por Data, Prefixo e Linha">
+                      <span>▶️</span>
+                      <span>Replay por Carro / Linha</span>
+                    </button>
                     <button id="btn-clear-all-overrides" class="floating-dropdown-item" type="button" title="Limpar todas as edições manuais de veículos e seguir 100% a Auttran">
                       <span>🧹</span>
                       <span>Limpar Edições Manuais</span>
@@ -1860,6 +1864,48 @@
       </div>
 
       <div id="sched-scale-notes" style="display:none;"></div>
+    </div>
+  </div>
+
+  <div id="modal-custom-replay" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <div>
+          <h3>Replay por Carro, Data e Linha</h3>
+          <p style="font-size:12px;color:var(--muted);margin-top:2px;">Busque o trajeto gravado de qualquer veículo</p>
+        </div>
+        <button class="btn-icon" id="btn-close-custom-replay" type="button">✕</button>
+      </div>
+      <form id="form-custom-replay" style="display:flex;flex-direction:column;gap:12px;margin-top:10px;">
+        <div>
+          <label for="custom-replay-date" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Data</label>
+          <input id="custom-replay-date" type="date" class="input" required style="width:100%;" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="custom-replay-start" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Hora Início</label>
+            <input id="custom-replay-start" type="time" class="input" value="00:00" style="width:100%;" />
+          </div>
+          <div>
+            <label for="custom-replay-end" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Hora Fim</label>
+            <input id="custom-replay-end" type="time" class="input" value="23:59" style="width:100%;" />
+          </div>
+        </div>
+        <div>
+          <label for="custom-replay-carro" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Prefixo do Carro</label>
+          <input id="custom-replay-carro" type="text" list="custom-replay-carros" class="input" placeholder="Ex: 909, 205, 775..." required style="width:100%;" />
+          <datalist id="custom-replay-carros"></datalist>
+        </div>
+        <div>
+          <label for="custom-replay-linha" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Linha (opcional — filtra a rota no mapa)</label>
+          <input id="custom-replay-linha" type="text" list="custom-replay-linhas" class="input" placeholder="Ex: PRIMAVERA 1ºT, GOPOUVA..." style="width:100%;" />
+          <datalist id="custom-replay-linhas"></datalist>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" id="btn-cancel-custom-replay" class="btn btn-outline btn-sm">Cancelar</button>
+          <button type="submit" class="btn btn-primary btn-sm">▶️ Buscar e Abrir Replay</button>
+        </div>
+      </form>
     </div>
   </div>
 
