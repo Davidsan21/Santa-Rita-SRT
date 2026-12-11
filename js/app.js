@@ -4865,14 +4865,27 @@
           .map((v) => `<option value="${escHtml(v.prefix || v.carro)}">Carro ${escHtml(v.prefix || v.carro)}${v.cliente ? ` (${escHtml(v.cliente)})` : ''}</option>`)
           .join('');
       }
+      const clienteSel = $('#custom-replay-cliente');
       const linhasDl = $('#custom-replay-linhas');
-      if (linhasDl && Array.isArray(window.SRT_SIM?.ROUTES)) {
+      const populateCustomReplayLinhas = (clienteFilter) => {
+        if (!linhasDl || !Array.isArray(window.SRT_SIM?.ROUTES)) return;
         const seen = new Set();
         linhasDl.innerHTML = window.SRT_SIM.ROUTES
-          .filter((r) => r.name && !seen.has(r.name) && seen.add(r.name))
-          .map((r) => `<option value="${escHtml(r.name)}"></option>`)
+          .filter((r) => r.name && (!clienteFilter || r.cliente === clienteFilter) && !seen.has(`${r.cliente}|${r.name}`) && seen.add(`${r.cliente}|${r.name}`))
+          .map((r) => `<option value="${escHtml(r.name)}">[${escHtml(r.cliente || 'SRT')}] ${escHtml(r.name)}</option>`)
           .join('');
+      };
+      if (clienteSel && Array.isArray(window.SRT_SIM?.ROUTES)) {
+        const clientes = Array.from(new Set(window.SRT_SIM.ROUTES.map((r) => r.cliente).filter(Boolean))).sort();
+        clienteSel.innerHTML = '<option value="">Todos os Clientes</option>' +
+          clientes.map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+        clienteSel.onchange = () => {
+          const inp = $('#custom-replay-linha');
+          if (inp) inp.value = '';
+          populateCustomReplayLinhas(clienteSel.value);
+        };
       }
+      populateCustomReplayLinhas(clienteSel?.value || '');
       modalCustomReplay?.classList.remove('hidden');
       $('#custom-replay-carro')?.focus();
     });
