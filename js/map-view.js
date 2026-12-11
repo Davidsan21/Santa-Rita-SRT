@@ -302,6 +302,8 @@ window.SRT_MAP = (function () {
           opacity: 0.65
         }).addTo(map);
         const kmLabel = r.kmTotal ? ` · <strong>${r.kmTotal} km</strong>` : '';
+        line._srtRouteName = r.name || '';
+        line._srtRouteCliente = r.cliente || '';
         line.bindPopup(`<strong>[${r.cliente}] ${r.name}</strong>${kmLabel}<br><small>${r.desc || ''}</small>`);
         routeLayers.push(line);
       });
@@ -631,7 +633,18 @@ window.SRT_MAP = (function () {
     }
   }
 
-  function setReplayMode(active) {
+  function normalizeRouteKey(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/\b[123][º°O]?\s*T\b/g, '')
+      .replace(/\bGLP\b/g, '')
+      .replace(/[^A-Z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function setReplayMode(active, _vehId, replayLinha) {
     replayModeActive = Boolean(active);
     if (!map || usingFallback) return;
     if (replayModeActive) {
@@ -645,13 +658,30 @@ window.SRT_MAP = (function () {
         map.removeLayer(trailPolyline);
         trailPolyline = null;
       }
+      // Oculta pontos de parada para limpar o mapa no replay
+      stopLayers.forEach((l) => {
+        if (l && map.hasLayer(l)) map.removeLayer(l);
+      });
+      // Mantém apenas a rota KML da linha que o veículo fez (ou oculta todas se não houver correspondência)
+      const targetKey = normalizeRouteKey(replayLinha);
+      routeLayers.forEach((l) => {
+        if (!l) return;
+        const routeKey = normalizeRouteKey(l._srtRouteName);
+        const matches = targetKey && routeKey && (routeKey.includes(targetKey) || targetKey.includes(routeKey));
+        if (matches) {
+          if (!map.hasLayer(l)) l.addTo(map);
+        } else if (map.hasLayer(l)) {
+          map.removeLayer(l);
+        }
+      });
     } else {
-      // Restaura todos os marcadores ao vivo
+      // Restaura todos os marcadores ao vivo e overlays
       Object.keys(markers).forEach((id) => {
         if (markers[id] && !map.hasLayer(markers[id])) {
           markers[id].addTo(map);
         }
       });
+      drawOverlays();
     }
   }
 

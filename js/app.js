@@ -6065,6 +6065,7 @@
         }) || vehTrips[0];
       }
       const linhaLabel = tripMatched ? (tripMatched.linha || '') : '';
+      window.SRT_MAP.setReplayMode(true, v.id, linhaLabel);
       const sentidoLabel = tripMatched ? (tripMatched.itinerario || tripMatched.sentido || '') : '';
       const tripInfo = tripMatched && linhaLabel
         ? ` · ${linhaLabel}${sentidoLabel ? ` (${sentidoLabel})` : ''}`
