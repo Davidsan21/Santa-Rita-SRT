@@ -341,7 +341,10 @@ window.SRT_MAP = (function () {
           lng: s.lng,
           isRegular: !isTerminal && !isGaragem,
           name: s.name || '',
-          isStopped: false
+          desc: s.desc || '',
+          bg,
+          isStopped: false,
+          lastStopText: ''
         };
         stopLayers.push(stopMarker);
       });
@@ -386,12 +389,26 @@ window.SRT_MAP = (function () {
     stopLayers.forEach((m) => {
       const meta = m && m._srtMeta;
       if (!meta || !meta.isRegular) return;
-      const stopped = list.some((v) => {
+      const stoppedVeh = list.find((v) => {
         if (!v || !Number.isFinite(Number(v.lat)) || !Number.isFinite(Number(v.lng))) return false;
         const spd = Number(v.speed ?? v.velocidade ?? 99);
         if (spd > 2) return false;
         return map.distance([meta.lat, meta.lng], [Number(v.lat), Number(v.lng)]) <= 60;
       });
+      const stopped = Boolean(stoppedVeh);
+      if (stopped && (!meta.isStopped || !meta.lastStopText)) {
+        const hhmm = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const carLabel = stoppedVeh.prefix || stoppedVeh.carro || stoppedVeh.id || '?';
+        meta.lastStopText = `Última parada: Carro ${carLabel} às ${hhmm}`;
+        m.setPopupContent(`
+          <div style="font-family:sans-serif;font-size:12px;line-height:1.4;">
+            <strong style="color:${meta.bg};font-size:13px;">${meta.name}</strong><br>
+            <span style="color:#64748b;">${meta.desc}</span><br>
+            <small style="color:#94a3b8;">Coord: ${meta.lat.toFixed(5)}, ${meta.lng.toFixed(5)}</small><br>
+            <strong style="color:#d97706;">${meta.lastStopText}</strong>
+          </div>
+        `);
+      }
       if (stopped !== meta.isStopped) {
         meta.isStopped = stopped;
         const bg = stopped ? '#f59e0b' : '#16a34a';
