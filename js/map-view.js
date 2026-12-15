@@ -336,9 +336,17 @@ window.SRT_MAP = (function () {
             <small style="color:#94a3b8;">Coord: ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</small>
           </div>
         `);
+        stopMarker._srtMeta = {
+          lat: s.lat,
+          lng: s.lng,
+          isRegular: !isTerminal && !isGaragem,
+          name: s.name || '',
+          isStopped: false
+        };
         stopLayers.push(stopMarker);
       });
     }
+    updateStopColorsForVehicles(window.SRT_SIM.getVehicles());
   }
 
   function matchesFilter(v) {
@@ -369,6 +377,33 @@ window.SRT_MAP = (function () {
       if (!hay.includes(q)) return false;
     }
     return true;
+  }
+
+  function updateStopColorsForVehicles(vehicles) {
+    if (!map || usingFallback || !Array.isArray(stopLayers) || stopLayers.length === 0) return;
+    const list = Array.isArray(vehicles) ? vehicles : [];
+    const regularSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="#fff"><circle cx="12" cy="12" r="6"/></svg>';
+    stopLayers.forEach((m) => {
+      const meta = m && m._srtMeta;
+      if (!meta || !meta.isRegular) return;
+      const stopped = list.some((v) => {
+        if (!v || !Number.isFinite(Number(v.lat)) || !Number.isFinite(Number(v.lng))) return false;
+        const spd = Number(v.speed ?? v.velocidade ?? 99);
+        if (spd > 2) return false;
+        return map.distance([meta.lat, meta.lng], [Number(v.lat), Number(v.lng)]) <= 60;
+      });
+      if (stopped !== meta.isStopped) {
+        meta.isStopped = stopped;
+        const bg = stopped ? '#f59e0b' : '#16a34a';
+        const border = stopped ? '#b45309' : '#15803d';
+        m.setIcon(window.L.divIcon({
+          className: 'stop-pin-icon',
+          html: `<div style="background:${bg};border:2px solid ${border};width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);cursor:pointer;" title="${meta.name}">${regularSvg}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        }));
+      }
+    });
   }
 
   function updateVehicles(onSelectVehicle) {
