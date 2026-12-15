@@ -576,14 +576,23 @@ window.SRT_MAP = (function () {
   let replayFullTrackPolyline = null;
 
   function createReplayDivIcon(label) {
+    const raw = String(label || 'Replay');
+    const prefixMatch = raw.match(/(\d{2,4})/);
+    const prefix = prefixMatch ? prefixMatch[1] : raw;
+    const speedMatch = raw.match(/\(([^)]+)\)/);
+    const speedTxt = speedMatch ? speedMatch[1] : '';
     return window.L.divIcon({
       className: 'replay-bus-icon',
-      html: `<div style="background:#0284c7;color:#ffffff;border:2.5px solid #ffffff;border-radius:14px;padding:3px 10px;font-size:11.5px;font-weight:800;font-family:'JetBrains Mono',monospace;box-shadow:0 4px 12px rgba(0,0,0,0.55);display:flex;align-items:center;gap:6px;white-space:nowrap;letter-spacing:0.2px;pointer-events:none;">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="#ffffff"><path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/></svg>
-              <span>${label || 'Replay'}</span>
+      html: `<div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;">
+              <div style="width:26px;height:44px;background:#0284c7;border:2.5px solid #ffffff;border-radius:7px;box-shadow:0 4px 12px rgba(0,0,0,0.55);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:3px 2px;position:relative;">
+                <div style="width:18px;height:6px;background:#e0f2fe;border-radius:3px 3px 1px 1px;"></div>
+                <span style="color:#ffffff;font-size:10px;font-weight:900;font-family:'JetBrains Mono',monospace;line-height:1;">${prefix}</span>
+                <div style="width:16px;height:3px;background:#bae6fd;border-radius:1px;"></div>
+              </div>
+              ${speedTxt ? `<div style="margin-top:2px;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:1px 6px;font-size:10px;font-weight:800;font-family:'JetBrains Mono',monospace;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.45);">${speedTxt}</div>` : ''}
              </div>`,
-      iconSize: [140, 28],
-      iconAnchor: [70, 14]
+      iconSize: [48, 62],
+      iconAnchor: [24, 24]
     });
   }
 
