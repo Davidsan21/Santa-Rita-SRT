@@ -408,6 +408,13 @@ window.SRT_MAP = (function () {
             <strong style="color:#d97706;">${meta.lastStopText}</strong>
           </div>
         `);
+        if (!meta.isStopped) {
+          fetch('/api/stop-events', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stop_name: meta.name, carro: String(carLabel), lat: meta.lat, lng: meta.lng })
+          }).catch(() => {});
+        }
       }
       if (stopped !== meta.isStopped) {
         meta.isStopped = stopped;
