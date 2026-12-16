@@ -258,6 +258,16 @@
             <span>Previsão &amp; Tolerância</span>
           </span>
         </button>
+        <button class="nav-btn" data-tab="rotas-kml" type="button" title="Cadastrar rotas KML e pontos de parada no mapa">
+          <span class="nav-btn-inner">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+              <line x1="8" y1="2" x2="8" y2="18" />
+              <line x1="16" y1="6" x2="16" y2="22" />
+            </svg>
+            <span>Rotas &amp; KMLs</span>
+          </span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -1293,6 +1303,105 @@
             </div>
           </div>
         </section>
+        <section id="tab-rotas-kml" class="tab-view hidden">
+          <div class="panel-card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+              <div>
+                <h2 style="margin:0;font-size:18px;">🗺️ Cadastro de Rotas &amp; KMLs</h2>
+                <span class="muted" style="font-size:12px;">Importe arquivos .KML ou cadastre pontos de parada manualmente para exibir no mapa.</span>
+              </div>
+            </div>
+
+            <div class="two-col" style="grid-template-columns:1fr 1fr;gap:16px;">
+              <!-- Card 1: Importar KML -->
+              <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
+                <h3 style="margin:0 0 10px;font-size:14px;">📁 Importar Arquivo KML</h3>
+                <form id="form-kml-import" style="display:flex;flex-direction:column;gap:10px;">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <div>
+                      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Cliente</label>
+                      <select id="kml-import-cliente" class="input" style="width:100%;">
+                        <option value="MIN">MIN (Minebea)</option>
+                        <option value="MUN">MUN (Mundial)</option>
+                        <option value="HSV">HSV (Santa Virgínia)</option>
+                        <option value="OI">OI (Owens-Illinois)</option>
+                        <option value="TERM">TERM (Termaco)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Cor da Rota</label>
+                      <input id="kml-import-color" type="color" value="#0284c7" style="width:100%;height:36px;border:1px solid var(--border);border-radius:6px;cursor:pointer;" />
+                    </div>
+                  </div>
+                  <div>
+                    <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Nome da Rota / Linha</label>
+                    <input id="kml-import-name" type="text" class="input" placeholder="Ex: PRIMAVERA 1ºT - IDA" style="width:100%;" />
+                  </div>
+                  <div>
+                    <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Arquivo .KML</label>
+                    <input id="kml-import-file" type="file" accept=".kml,.xml" required class="input" style="width:100%;" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">📥 Importar KML para o Mapa</button>
+                </form>
+              </div>
+
+              <!-- Card 2: Cadastrar Ponto Manual -->
+              <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
+                <h3 style="margin:0 0 10px;font-size:14px;">📍 Cadastrar Ponto Manualmente</h3>
+                <form id="form-custom-stop" style="display:flex;flex-direction:column;gap:10px;">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <div>
+                      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Nome do Ponto</label>
+                      <input id="custom-stop-name" type="text" class="input" placeholder="Ex: Ponto Shopping Bonsucesso" required style="width:100%;" />
+                    </div>
+                    <div>
+                      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Tipo</label>
+                      <select id="custom-stop-type" class="input" style="width:100%;">
+                        <option value="parada">Ponto de Parada</option>
+                        <option value="terminal">Terminal / Cliente</option>
+                        <option value="garagem">Garagem</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <div>
+                      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Latitude</label>
+                      <input id="custom-stop-lat" type="number" step="any" class="input" placeholder="-23.43512" required style="width:100%;" />
+                    </div>
+                    <div>
+                      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Longitude</label>
+                      <input id="custom-stop-lng" type="number" step="any" class="input" placeholder="-46.41234" required style="width:100%;" />
+                    </div>
+                  </div>
+                  <div>
+                    <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Descrição / Linha (opcional)</label>
+                    <input id="custom-stop-desc" type="text" class="input" placeholder="Ex: MIN - Primavera 1ºT" style="width:100%;" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">➕ Adicionar Ponto no Mapa</button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h3 style="margin:0 0 10px;font-size:15px;">📋 Rotas e Pontos Personalizados</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Tipo</th>
+                    <th>Cliente / Tag</th>
+                    <th>Nome</th>
+                    <th>Detalhes</th>
+                    <th style="text-align:right;">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="custom-kml-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
       </main>
     </div>
   </div>

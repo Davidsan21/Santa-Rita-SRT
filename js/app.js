@@ -4906,6 +4906,170 @@
       openReplayFromDailyReport(carro, dateStr, startTime, endTime, linha ? { linha } : null);
     });
 
+    // === ABA ROTAS & KMLS (Cadastro de Rotas KML e Pontos Personalizados) ===
+    const CUSTOM_ROUTES_KEY = 'srt_custom_routes_v1';
+    const CUSTOM_STOPS_KEY = 'srt_custom_stops_v1';
+
+    function loadCustomKmlData() {
+      let routes = [];
+      let stops = [];
+      try { routes = JSON.parse(localStorage.getItem(CUSTOM_ROUTES_KEY) || '[]'); } catch (_) {}
+      try { stops = JSON.parse(localStorage.getItem(CUSTOM_STOPS_KEY) || '[]'); } catch (_) {}
+      if (!Array.isArray(routes)) routes = [];
+      if (!Array.isArray(stops)) stops = [];
+      return { routes, stops };
+    }
+
+    function applyCustomKmlToMap() {
+      const { routes, stops } = loadCustomKmlData();
+      if (window.SRT_SIM && Array.isArray(window.SRT_SIM.ROUTES)) {
+        window.SRT_SIM.ROUTES = window.SRT_SIM.ROUTES.filter((r) => !r._isCustom);
+        routes.forEach((r) => window.SRT_SIM.ROUTES.push({ ...r, _isCustom: true }));
+      }
+      if (window.SRT_SIM && Array.isArray(window.SRT_SIM.STOPS)) {
+        window.SRT_SIM.STOPS = window.SRT_SIM.STOPS.filter((s) => !s._isCustom);
+        stops.forEach((s) => window.SRT_SIM.STOPS.push({ ...s, _isCustom: true }));
+      }
+      if (window.SRT_MAP && typeof window.SRT_MAP.drawOverlays === 'function') {
+        window.SRT_MAP.drawOverlays();
+      }
+    }
+
+    function renderCustomKmlTable() {
+      const tbody = $('#custom-kml-tbody');
+      if (!tbody) return;
+      const { routes, stops } = loadCustomKmlData();
+      const rows = [
+        ...routes.map((r, idx) => ({ kind: 'route', idx, tag: r.cliente || 'SRT', name: r.name, detail: `${(r.waypoints || []).length} coordenadas` })),
+        ...stops.map((s, idx) => ({ kind: 'stop', idx, tag: s.type || 'parada', name: s.name, detail: `${Number(s.lat).toFixed(5)}, ${Number(s.lng).toFixed(5)}` }))
+      ];
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">Nenhuma rota KML ou ponto personalizado cadastrado ainda.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map((row) => `
+        <tr>
+          <td>${row.kind === 'route' ? '🗺️ Rota KML' : '📍 Ponto'}</td>
+          <td><span class="pill pill-info">${escHtml(row.tag)}</span></td>
+          <td><strong>${escHtml(row.name)}</strong></td>
+          <td class="mono" style="font-size:12px;">${escHtml(row.detail)}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn btn-outline btn-xs btn-del-custom-kml" data-kind="${row.kind}" data-idx="${row.idx}" style="color:#ef4444;border-color:#ef4444;">Excluir</button>
+          </td>
+        </tr>
+      `).join('');
+      tbody.querySelectorAll('.btn-del-custom-kml').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.kind;
+          const idx = Number(btn.dataset.idx);
+          const data = loadCustomKmlData();
+          if (kind === 'route') {
+            data.routes.splice(idx, 1);
+            localStorage.setItem(CUSTOM_ROUTES_KEY, JSON.stringify(data.routes));
+          } else {
+            data.stops.splice(idx, 1);
+            localStorage.setItem(CUSTOM_STOPS_KEY, JSON.stringify(data.stops));
+          }
+          applyCustomKmlToMap();
+          renderCustomKmlTable();
+          showToast('Item removido do mapa.', 'info');
+        });
+      });
+    }
+
+    applyCustomKmlToMap();
+    renderCustomKmlTable();
+
+    $('#form-kml-import')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fileInput = $('#kml-import-file');
+      const file = fileInput?.files?.[0];
+      if (!file) return;
+      const cliente = ($('#kml-import-cliente')?.value || 'MIN').trim();
+      const color = $('#kml-import-color')?.value || '#0284c7';
+      const customName = ($('#kml-import-name')?.value || '').trim();
+      try {
+        const text = await file.text();
+        const xml = new DOMParser().parseFromString(text, 'text/xml');
+        const placemarks = Array.from(xml.querySelectorAll('Placemark'));
+        const data = loadCustomKmlData();
+        let addedRoutes = 0;
+        let addedStops = 0;
+        placemarks.forEach((pm) => {
+          const pmName = pm.querySelector('name')?.textContent?.trim() || customName || file.name.replace(/\.kml$/i, '');
+          const lineCoords = pm.querySelector('LineString coordinates')?.textContent?.trim();
+          if (lineCoords) {
+            const waypoints = lineCoords.split(/\s+/).map((pair) => {
+              const parts = pair.split(',');
+              const lng = Number(parts[0]);
+              const lat = Number(parts[1]);
+              return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+            }).filter(Boolean);
+            if (waypoints.length > 1) {
+              data.routes.push({
+                id: 'CUSTOM-' + Date.now() + '-' + addedRoutes,
+                cliente,
+                code: cliente,
+                name: customName || pmName,
+                color,
+                desc: `KML importado (${file.name})`,
+                waypoints
+              });
+              addedRoutes++;
+            }
+          }
+          const ptCoords = pm.querySelector('Point coordinates')?.textContent?.trim();
+          if (ptCoords) {
+            const parts = ptCoords.split(',');
+            const lng = Number(parts[0]);
+            const lat = Number(parts[1]);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+              data.stops.push({
+                name: pmName,
+                type: 'parada',
+                lat,
+                lng,
+                desc: `${cliente} - ${customName || file.name}`
+              });
+              addedStops++;
+            }
+          }
+        });
+        if (addedRoutes === 0 && addedStops === 0) {
+          showToast('Nenhuma rota ou ponto válido encontrado no KML.', 'warning');
+          return;
+        }
+        localStorage.setItem(CUSTOM_ROUTES_KEY, JSON.stringify(data.routes));
+        localStorage.setItem(CUSTOM_STOPS_KEY, JSON.stringify(data.stops));
+        applyCustomKmlToMap();
+        renderCustomKmlTable();
+        e.target.reset();
+        showToast(`KML importado: ${addedRoutes} rota(s) e ${addedStops} ponto(s).`, 'success');
+      } catch (err) {
+        showToast('Erro ao ler arquivo KML.', 'danger');
+      }
+    });
+
+    $('#form-custom-stop')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = ($('#custom-stop-name')?.value || '').trim();
+      const type = $('#custom-stop-type')?.value || 'parada';
+      const lat = Number($('#custom-stop-lat')?.value);
+      const lng = Number($('#custom-stop-lng')?.value);
+      const desc = ($('#custom-stop-desc')?.value || '').trim();
+      if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+        showToast('Preencha nome, latitude e longitude válidos.', 'warning');
+        return;
+      }
+      const data = loadCustomKmlData();
+      data.stops.push({ name, type, lat, lng, desc: desc || 'Ponto personalizado' });
+      localStorage.setItem(CUSTOM_STOPS_KEY, JSON.stringify(data.stops));
+      applyCustomKmlToMap();
+      renderCustomKmlTable();
+      e.target.reset();
+      showToast(`Ponto "${name}" adicionado ao mapa!`, 'success');
+    });
+
     $('#btn-clear-all-overrides')?.addEventListener('click', async () => {
       if (!window.confirm('Limpar todas as edições manuais dos veículos para seguir 100% a Auttran?')) return;
       try {
