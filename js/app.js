@@ -4906,6 +4906,32 @@
       openReplayFromDailyReport(carro, dateStr, startTime, endTime, linha ? { linha } : null);
     });
 
+    $('#btn-report-save-sid')?.addEventListener('click', async () => {
+      const sidInput = $('#report-auttran-sid');
+      const sid = (sidInput?.value || '').trim();
+      if (!sid) {
+        showToast('Cole o SID da Auttran antes de salvar.', 'warning');
+        sidInput?.focus();
+        return;
+      }
+      try {
+        const res = await fetch('/api/auttran-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sid })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          showToast(data.error || 'Erro ao salvar SID.', 'danger');
+          return;
+        }
+        try { localStorage.setItem('srt_auttran_sid', sid); } catch (_) {}
+        showToast('SID da Auttran salvo! Agora clique em Sincronizar Auttran.', 'success');
+      } catch (e) {
+        showToast('Erro de conexão ao salvar SID.', 'danger');
+      }
+    });
+
     // === ABA ROTAS & KMLS (Cadastro de Rotas KML e Pontos Personalizados) ===
     const CUSTOM_ROUTES_KEY = 'srt_custom_routes_v1';
     const CUSTOM_STOPS_KEY = 'srt_custom_stops_v1';
