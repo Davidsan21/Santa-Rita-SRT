@@ -32,14 +32,69 @@ module.exports = async function handler(req, res) {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
 
+  const action = String(body?.action || '').trim();
+  const sql = getSql();
+
+  if (action === 'list_users' || action === 'save_user' || action === 'delete_user') {
+    if (!sql) return res.status(500).json({ ok: false, error: 'Banco de dados não configurado' });
+    try {
+      await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_clients TEXT DEFAULT ''`.catch(() => {});
+      await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_routes TEXT DEFAULT ''`.catch(() => {});
+      if (action === 'list_users') {
+        const users = await sql`
+          SELECT id, username, role, COALESCE(allowed_clients, '') AS allowed_clients, COALESCE(allowed_routes, '') AS allowed_routes, last_login
+          FROM system_users ORDER BY id ASC
+        `;
+        return res.status(200).json({ ok: true, users });
+      }
+      if (action === 'save_user') {
+        const uName = String(body?.username || '').trim().toLowerCase();
+        const uPass = String(body?.password || '').trim();
+        const uRole = String(body?.role || 'operador').trim();
+        const uClients = String(body?.allowed_clients || '').trim().toUpperCase();
+        const uRoutes = String(body?.allowed_routes || '').trim();
+        if (!uName) return res.status(400).json({ ok: false, error: 'Informe o nome de usuário' });
+        const existing = await sql`SELECT id FROM system_users WHERE LOWER(username) = ${uName} LIMIT 1`;
+        if (existing.length > 0) {
+          if (uPass) {
+            await sql`
+              UPDATE system_users
+              SET password = ${uPass}, role = ${uRole}, allowed_clients = ${uClients}, allowed_routes = ${uRoutes}
+              WHERE id = ${existing[0].id}
+            `;
+          } else {
+            await sql`
+              UPDATE system_users
+              SET role = ${uRole}, allowed_clients = ${uClients}, allowed_routes = ${uRoutes}
+              WHERE id = ${existing[0].id}
+            `;
+          }
+        } else {
+          if (!uPass) return res.status(400).json({ ok: false, error: 'Informe uma senha para o novo usuário' });
+          await sql`
+            INSERT INTO system_users (username, password, role, allowed_clients, allowed_routes)
+            VALUES (${uName}, ${uPass}, ${uRole}, ${uClients}, ${uRoutes})
+          `;
+        }
+        return res.status(200).json({ ok: true });
+      }
+      if (action === 'delete_user') {
+        const id = Number(body?.id);
+        if (!id) return res.status(400).json({ ok: false, error: 'ID inválido' });
+        await sql`DELETE FROM system_users WHERE id = ${id}`;
+        return res.status(200).json({ ok: true });
+      }
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+
   const username = String(body?.username || '').trim().toLowerCase();
   const password = String(body?.password || '').trim();
 
   if (!username || !password) {
     return res.status(400).json({ ok: false, error: 'Informe usuário e senha' });
   }
-
-  const sql = getSql();
 
   try {
     if (sql) {
@@ -55,8 +110,11 @@ module.exports = async function handler(req, res) {
         );
       `.catch(() => {});
 
+      await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_clients TEXT DEFAULT ''`.catch(() => {});
+      await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_routes TEXT DEFAULT ''`.catch(() => {});
+
       const rows = await sql`
-        SELECT id, username, role 
+        SELECT id, username, role, COALESCE(allowed_clients, '') AS allowed_clients, COALESCE(allowed_routes, '') AS allowed_routes
         FROM system_users 
         WHERE LOWER(username) = ${username} AND password = ${password}
         LIMIT 1

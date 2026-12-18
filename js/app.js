@@ -4932,6 +4932,78 @@
       }
     });
 
+    // === GESTÃO DE USUÁRIOS & ACESSO POR CLIENTE / ROTA ===
+    async function loadSystemUsers() {
+      const tbody = $('#system-users-tbody');
+      if (!tbody) return;
+      try {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'list_users' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) return;
+        const users = data.users || [];
+        if (users.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:12px;">Nenhum usuário cadastrado no banco.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = users.map((u) => `
+          <tr>
+            <td><strong>${escHtml(u.username)}</strong></td>
+            <td><span class="pill pill-info">${escHtml(u.role || 'admin')}</span></td>
+            <td>${escHtml(u.allowed_clients || 'Todos')}</td>
+            <td style="font-size:12px;">${escHtml(u.allowed_routes || 'Todas do cliente')}</td>
+            <td style="text-align:right;">
+              <button type="button" class="btn btn-outline btn-xs btn-del-sys-user" data-id="${u.id}" style="color:#ef4444;border-color:#ef4444;">Excluir</button>
+            </td>
+          </tr>
+        `).join('');
+        tbody.querySelectorAll('.btn-del-sys-user').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!window.confirm('Excluir este usuário?')) return;
+            await fetch('/api/auth', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'delete_user', id: Number(btn.dataset.id) })
+            });
+            loadSystemUsers();
+            showToast('Usuário removido.', 'info');
+          });
+        });
+      } catch (_) {}
+    }
+
+    loadSystemUsers();
+
+    $('#form-system-user')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = ($('#sys-user-name')?.value || '').trim();
+      const password = ($('#sys-user-pass')?.value || '').trim();
+      const role = $('#sys-user-role')?.value || 'cliente';
+      const allowed_clients = ($('#sys-user-clients')?.value || '').trim().toUpperCase();
+      const allowed_routes = ($('#sys-user-routes')?.value || '').trim();
+      if (!username) return;
+      try {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save_user', username, password, role, allowed_clients, allowed_routes })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Erro ao salvar usuário.', 'danger');
+          return;
+        }
+        e.target.reset();
+        loadSystemUsers();
+        showToast(`Usuário "${username}" salvo com sucesso!`, 'success');
+      } catch (_) {
+        showToast('Erro de conexão ao salvar usuário.', 'danger');
+      }
+    });
+
     // === ABA ROTAS & KMLS (Cadastro de Rotas KML e Pontos Personalizados) ===
     const CUSTOM_ROUTES_KEY = 'srt_custom_routes_v1';
     const CUSTOM_STOPS_KEY = 'srt_custom_stops_v1';

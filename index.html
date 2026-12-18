@@ -1306,6 +1306,56 @@
               </table>
             </div>
           </div>
+
+          <div class="panel-card" style="margin-top:16px;">
+            <div style="margin-bottom:12px;">
+              <h3 style="margin:0;font-size:15px;">👥 Usuários &amp; Acesso por Cliente / Rota</h3>
+              <span class="muted" style="font-size:12px;">Cadastre logins para clientes ou operadores com acesso restrito a clientes e rotas específicas.</span>
+            </div>
+            <form id="form-system-user" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin-bottom:14px;">
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Usuário (Login)</label>
+                <input id="sys-user-name" type="text" class="input" placeholder="Ex: cliente.min" required autocomplete="off" style="width:100%;" />
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Senha</label>
+                <input id="sys-user-pass" type="password" class="input" placeholder="Senha (ou vazio p/ manter)" autocomplete="new-password" style="width:100%;" />
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Perfil</label>
+                <select id="sys-user-role" class="input" style="width:100%;">
+                  <option value="cliente">Cliente / Restrito</option>
+                  <option value="operador">Operador</option>
+                  <option value="admin">Admin (Total)</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Clientes (ex: MIN,MUN)</label>
+                <input id="sys-user-clients" type="text" class="input" placeholder="Vazio = Todos" style="width:100%;" />
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Rotas Específicas (opcional)</label>
+                <input id="sys-user-routes" type="text" list="custom-replay-linhas" class="input" placeholder="Ex: PRIMAVERA 1ºT, GOPOUVA" style="width:100%;" />
+              </div>
+              <div>
+                <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">💾 Salvar Usuário</button>
+              </div>
+            </form>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Usuário</th>
+                    <th>Perfil</th>
+                    <th>Clientes</th>
+                    <th>Rotas Permitidas</th>
+                    <th style="text-align:right;">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="system-users-tbody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
         <section id="view-rotas-kml" class="view-section">
           <div class="panel-card" style="margin-bottom:16px;">
