@@ -436,6 +436,13 @@ window.SRT_MAP = (function () {
       return;
     }
     const vehicles = window.SRT_SIM.getVehicles();
+    const activeIds = new Set(vehicles.map((v) => v.id));
+    Object.keys(markers).forEach((id) => {
+      if (!activeIds.has(id)) {
+        if (map && markers[id] && map.hasLayer(markers[id])) map.removeLayer(markers[id]);
+        delete markers[id];
+      }
+    });
     if (usingFallback) {
       const container = document.getElementById('srt-map-canvas');
       if (container) renderCanvasFallback(container, onSelectVehicle);
