@@ -38,6 +38,18 @@ module.exports = async function handler(req, res) {
   if (action === 'list_users' || action === 'save_user' || action === 'delete_user') {
     if (!sql) return res.status(500).json({ ok: false, error: 'Banco de dados não configurado' });
     try {
+      await sql`
+        CREATE TABLE IF NOT EXISTS system_users (
+          id SERIAL PRIMARY KEY,
+          username VARCHAR(64) UNIQUE NOT NULL,
+          password VARCHAR(255) NOT NULL,
+          role VARCHAR(32) DEFAULT 'admin',
+          allowed_clients TEXT DEFAULT '',
+          allowed_routes TEXT DEFAULT '',
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          last_login TIMESTAMPTZ
+        )
+      `;
       await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_clients TEXT DEFAULT ''`.catch(() => {});
       await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_routes TEXT DEFAULT ''`.catch(() => {});
       if (action === 'list_users') {
