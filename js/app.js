@@ -4971,6 +4971,12 @@
         window.SRT_MAP.drawOverlays();
         setTimeout(() => window.SRT_MAP?.drawOverlays?.(), 600);
       }
+      if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
+        window.SRT_MAP.updateVehicles();
+      }
+      if (typeof renderVehicleList === 'function') {
+        renderVehicleList();
+      }
     }
     applyUserAccessRestrictions();
 
@@ -5136,6 +5142,12 @@
       if (window.SRT_MAP && typeof window.SRT_MAP.drawOverlays === 'function') {
         window.SRT_MAP.drawOverlays();
         setTimeout(() => window.SRT_MAP?.drawOverlays?.(), 600);
+      }
+      if (window.SRT_MAP && typeof window.SRT_MAP.updateVehicles === 'function') {
+        window.SRT_MAP.updateVehicles();
+      }
+      if (typeof renderVehicleList === 'function') {
+        renderVehicleList();
       }
     }
 
