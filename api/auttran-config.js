@@ -18,6 +18,13 @@ module.exports = async function handler(req, res) {
   const sql = neon(dbUrl);
 
   try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS system_config (
+        config_key TEXT PRIMARY KEY,
+        config_value TEXT,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `;
     if (req.method === 'GET') {
       const rows = await sql`
         SELECT config_key, config_value, updated_at
