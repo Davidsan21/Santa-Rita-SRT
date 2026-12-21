@@ -4942,6 +4942,11 @@
         } catch (_) {}
       }
       if (!u || u.role === 'admin') return;
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        if (btn.dataset.tab && btn.dataset.tab !== 'mapa') {
+          btn.style.display = 'none';
+        }
+      });
       const allowedClients = String(u.allowed_clients || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
       const allowedRoutes = String(u.allowed_routes || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
       if (allowedClients.length === 0 && allowedRoutes.length === 0) return;
