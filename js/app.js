@@ -5009,12 +5009,54 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ action: 'delete_user', id: Number(btn.dataset.id) })
             });
-            loadSystemUsers();
+            function populateSysUserRoutesList() {
+      const dl = $('#sys-user-routes-list');
+      if (!dl || !Array.isArray(window.SRT_SIM?.ROUTES)) return;
+      const clientFilter = ($('#sys-user-clients')?.value || '').trim().toUpperCase().split(',').map((s) => s.trim()).filter(Boolean);
+      const seen = new Set();
+      dl.innerHTML = window.SRT_SIM.ROUTES
+        .filter((r) => {
+          if (!r.name) return false;
+          const rc = String(r.cliente || r.code || '').toUpperCase();
+          if (clientFilter.length > 0 && !clientFilter.includes(rc)) return false;
+          const key = `${rc}|${r.name}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((r) => `<option value="${escHtml(r.name)}">[${escHtml(r.cliente || r.code || 'SRT')}] ${escHtml(r.name)}</option>`)
+        .join('');
+    }
+    populateSysUserRoutesList();
+    $('#sys-user-clients')?.addEventListener('input', populateSysUserRoutesList);
+
+    loadSystemUsers();
             showToast('Usuário removido.', 'info');
           });
         });
       } catch (_) {}
     }
+
+    function populateSysUserRoutesList() {
+      const dl = $('#sys-user-routes-list');
+      if (!dl || !Array.isArray(window.SRT_SIM?.ROUTES)) return;
+      const clientFilter = ($('#sys-user-clients')?.value || '').trim().toUpperCase().split(',').map((s) => s.trim()).filter(Boolean);
+      const seen = new Set();
+      dl.innerHTML = window.SRT_SIM.ROUTES
+        .filter((r) => {
+          if (!r.name) return false;
+          const rc = String(r.cliente || r.code || '').toUpperCase();
+          if (clientFilter.length > 0 && !clientFilter.includes(rc)) return false;
+          const key = `${rc}|${r.name}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((r) => `<option value="${escHtml(r.name)}">[${escHtml(r.cliente || r.code || 'SRT')}] ${escHtml(r.name)}</option>`)
+        .join('');
+    }
+    populateSysUserRoutesList();
+    $('#sys-user-clients')?.addEventListener('input', populateSysUserRoutesList);
 
     loadSystemUsers();
 
@@ -5038,7 +5080,28 @@
           return;
         }
         e.target.reset();
-        loadSystemUsers();
+        function populateSysUserRoutesList() {
+      const dl = $('#sys-user-routes-list');
+      if (!dl || !Array.isArray(window.SRT_SIM?.ROUTES)) return;
+      const clientFilter = ($('#sys-user-clients')?.value || '').trim().toUpperCase().split(',').map((s) => s.trim()).filter(Boolean);
+      const seen = new Set();
+      dl.innerHTML = window.SRT_SIM.ROUTES
+        .filter((r) => {
+          if (!r.name) return false;
+          const rc = String(r.cliente || r.code || '').toUpperCase();
+          if (clientFilter.length > 0 && !clientFilter.includes(rc)) return false;
+          const key = `${rc}|${r.name}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((r) => `<option value="${escHtml(r.name)}">[${escHtml(r.cliente || r.code || 'SRT')}] ${escHtml(r.name)}</option>`)
+        .join('');
+    }
+    populateSysUserRoutesList();
+    $('#sys-user-clients')?.addEventListener('input', populateSysUserRoutesList);
+
+    loadSystemUsers();
         showToast(`Usuário "${username}" salvo com sucesso!`, 'success');
       } catch (_) {
         showToast('Erro de conexão ao salvar usuário.', 'danger');
