@@ -4932,6 +4932,47 @@
       }
     });
 
+    // === RESTRIÇÃO DE ACESSO POR CLIENTE / ROTA DO USUÁRIO LOGADO ===
+    function applyUserAccessRestrictions(userObj) {
+      let u = userObj;
+      if (!u) {
+        try {
+          const raw = sessionStorage.getItem('srt_auth_session') || localStorage.getItem('srt_auth_session');
+          if (raw) u = JSON.parse(raw)?.user;
+        } catch (_) {}
+      }
+      if (!u || u.role === 'admin') return;
+      const allowedClients = String(u.allowed_clients || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+      const allowedRoutes = String(u.allowed_routes || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+      if (allowedClients.length === 0 && allowedRoutes.length === 0) return;
+
+      if (window.SRT_SIM && Array.isArray(window.SRT_SIM.ROUTES)) {
+        window.SRT_SIM.ROUTES = window.SRT_SIM.ROUTES.filter((r) => {
+          const cOk = allowedClients.length === 0 || allowedClients.includes(String(r.cliente || r.code || '').toUpperCase());
+          const rName = String(r.name || '').toUpperCase();
+          const rOk = allowedRoutes.length === 0 || allowedRoutes.some((ar) => rName.includes(ar) || ar.includes(rName));
+          return cOk && rOk;
+        });
+      }
+      if (window.SRT_SIM && typeof window.SRT_SIM.getVehicles === 'function' && !window.SRT_SIM._origGetVehicles) {
+        window.SRT_SIM._origGetVehicles = window.SRT_SIM.getVehicles.bind(window.SRT_SIM);
+        window.SRT_SIM.getVehicles = function () {
+          const list = window.SRT_SIM._origGetVehicles();
+          return list.filter((v) => {
+            const vc = String(v.cliente || '').toUpperCase();
+            const vl = String(v.linha || v.route || '').toUpperCase();
+            const cOk = allowedClients.length === 0 || allowedClients.includes(vc);
+            const rOk = allowedRoutes.length === 0 || allowedRoutes.some((ar) => vl.includes(ar) || ar.includes(vl));
+            return cOk && rOk;
+          });
+        };
+      }
+      if (window.SRT_MAP && typeof window.SRT_MAP.drawOverlays === 'function') {
+        window.SRT_MAP.drawOverlays();
+      }
+    }
+    applyUserAccessRestrictions();
+
     // === GESTÃO DE USUÁRIOS & ACESSO POR CLIENTE / ROTA ===
     async function loadSystemUsers() {
       const tbody = $('#system-users-tbody');
@@ -5836,6 +5877,7 @@
           if (loggedUserName) loggedUserName.textContent = username;
           loginOverlay.classList.add('hidden');
           loginPassword.value = '';
+          if (typeof applyUserAccessRestrictions === 'function') applyUserAccessRestrictions(sessionData.user);
           showToast(`Acesso autorizado! Bem-vindo, ${username}.`, 'success');
         } else {
           loginAlert.textContent = data.error || 'Usuário ou senha incorretos.';
