@@ -4969,6 +4969,7 @@
       }
       if (window.SRT_MAP && typeof window.SRT_MAP.drawOverlays === 'function') {
         window.SRT_MAP.drawOverlays();
+        setTimeout(() => window.SRT_MAP?.drawOverlays?.(), 600);
       }
     }
     applyUserAccessRestrictions();
@@ -5134,6 +5135,7 @@
       }
       if (window.SRT_MAP && typeof window.SRT_MAP.drawOverlays === 'function') {
         window.SRT_MAP.drawOverlays();
+        setTimeout(() => window.SRT_MAP?.drawOverlays?.(), 600);
       }
     }
 
