@@ -142,7 +142,9 @@ module.exports = async function handler(req, res) {
           user: {
             id: user.id,
             username: user.username,
-            role: user.role
+            role: user.role,
+            allowed_clients: user.allowed_clients || '',
+            allowed_routes: user.allowed_routes || ''
           },
           source: 'neon_database'
         });
