@@ -324,8 +324,19 @@ window.SRT_MAP = (function () {
       });
     }
 
-    if (showStops && !restrictedClients && Array.isArray(window.SRT_SIM.STOPS)) {
+    if (showStops && Array.isArray(window.SRT_SIM.STOPS)) {
+      const allowedWaypoints = restrictedClients
+        ? window.SRT_SIM.ROUTES
+            .filter((r) => restrictedClients.has(String(r.cliente || r.code || '').toUpperCase()))
+            .flatMap((r) => r.waypoints || [])
+        : null;
       window.SRT_SIM.STOPS.forEach((s) => {
+        if (allowedWaypoints) {
+          const nearAllowedRoute = allowedWaypoints.some(
+            (wp) => Math.abs(s.lat - wp[0]) < 0.0025 && Math.abs(s.lng - wp[1]) < 0.0025
+          );
+          if (!nearAllowedRoute) return;
+        }
         const isTerminal = s.type === 'terminal';
         const isGaragem = s.type === 'garagem';
         const bg = isTerminal ? '#0284c7' : isGaragem ? '#0f172a' : '#16a34a';
