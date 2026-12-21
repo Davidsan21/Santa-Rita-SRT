@@ -46,15 +46,17 @@ module.exports = async function handler(req, res) {
           role VARCHAR(32) DEFAULT 'admin',
           allowed_clients TEXT DEFAULT '',
           allowed_routes TEXT DEFAULT '',
+          allowed_features TEXT DEFAULT '',
           created_at TIMESTAMPTZ DEFAULT NOW(),
           last_login TIMESTAMPTZ
         )
       `;
       await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_clients TEXT DEFAULT ''`.catch(() => {});
       await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_routes TEXT DEFAULT ''`.catch(() => {});
+      await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_features TEXT DEFAULT ''`.catch(() => {});
       if (action === 'list_users') {
         const users = await sql`
-          SELECT id, username, role, COALESCE(allowed_clients, '') AS allowed_clients, COALESCE(allowed_routes, '') AS allowed_routes, last_login
+          SELECT id, username, role, COALESCE(allowed_clients, '') AS allowed_clients, COALESCE(allowed_routes, '') AS allowed_routes, COALESCE(allowed_features, '') AS allowed_features, last_login
           FROM system_users ORDER BY id ASC
         `;
         return res.status(200).json({ ok: true, users });
@@ -65,27 +67,28 @@ module.exports = async function handler(req, res) {
         const uRole = String(body?.role || 'operador').trim();
         const uClients = String(body?.allowed_clients || '').trim().toUpperCase();
         const uRoutes = String(body?.allowed_routes || '').trim();
+        const uFeatures = String(body?.allowed_features || '').trim();
         if (!uName) return res.status(400).json({ ok: false, error: 'Informe o nome de usuário' });
         const existing = await sql`SELECT id FROM system_users WHERE LOWER(username) = ${uName} LIMIT 1`;
         if (existing.length > 0) {
           if (uPass) {
             await sql`
               UPDATE system_users
-              SET password = ${uPass}, role = ${uRole}, allowed_clients = ${uClients}, allowed_routes = ${uRoutes}
+              SET password = ${uPass}, role = ${uRole}, allowed_clients = ${uClients}, allowed_routes = ${uRoutes}, allowed_features = ${uFeatures}
               WHERE id = ${existing[0].id}
             `;
           } else {
             await sql`
               UPDATE system_users
-              SET role = ${uRole}, allowed_clients = ${uClients}, allowed_routes = ${uRoutes}
+              SET role = ${uRole}, allowed_clients = ${uClients}, allowed_routes = ${uRoutes}, allowed_features = ${uFeatures}
               WHERE id = ${existing[0].id}
             `;
           }
         } else {
           if (!uPass) return res.status(400).json({ ok: false, error: 'Informe uma senha para o novo usuário' });
           await sql`
-            INSERT INTO system_users (username, password, role, allowed_clients, allowed_routes)
-            VALUES (${uName}, ${uPass}, ${uRole}, ${uClients}, ${uRoutes})
+            INSERT INTO system_users (username, password, role, allowed_clients, allowed_routes, allowed_features)
+            VALUES (${uName}, ${uPass}, ${uRole}, ${uClients}, ${uRoutes}, ${uFeatures})
           `;
         }
         return res.status(200).json({ ok: true });
@@ -124,9 +127,10 @@ module.exports = async function handler(req, res) {
 
       await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_clients TEXT DEFAULT ''`.catch(() => {});
       await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_routes TEXT DEFAULT ''`.catch(() => {});
+      await sql`ALTER TABLE system_users ADD COLUMN IF NOT EXISTS allowed_features TEXT DEFAULT ''`.catch(() => {});
 
       const rows = await sql`
-        SELECT id, username, role, COALESCE(allowed_clients, '') AS allowed_clients, COALESCE(allowed_routes, '') AS allowed_routes
+        SELECT id, username, role, COALESCE(allowed_clients, '') AS allowed_clients, COALESCE(allowed_routes, '') AS allowed_routes, COALESCE(allowed_features, '') AS allowed_features
         FROM system_users 
         WHERE LOWER(username) = ${username} AND password = ${password}
         LIMIT 1
@@ -144,7 +148,8 @@ module.exports = async function handler(req, res) {
             username: user.username,
             role: user.role,
             allowed_clients: user.allowed_clients || '',
-            allowed_routes: user.allowed_routes || ''
+            allowed_routes: user.allowed_routes || '',
+            allowed_features: user.allowed_features || ''
           },
           source: 'neon_database'
         });

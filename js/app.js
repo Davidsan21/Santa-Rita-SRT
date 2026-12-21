@@ -4947,6 +4947,21 @@
           btn.style.display = 'none';
         }
       });
+      if (u.allowed_features) {
+        const feats = new Set(String(u.allowed_features).split(',').map((s) => s.trim()).filter(Boolean));
+        const featMap = {
+          replay: '#btn-open-custom-replay',
+          horarios: '#btn-open-schedules',
+          kml: '#btn-open-kml-upload',
+          auttran: '#btn-auttran-connect',
+          limpar: '#btn-clear-all-overrides',
+          ocultar_rotas: '#btn-quick-routes-toggle'
+        };
+        Object.entries(featMap).forEach(([key, sel]) => {
+          const el = $(sel);
+          if (el && !feats.has(key)) el.style.display = 'none';
+        });
+      }
       const allowedClients = String(u.allowed_clients || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
       const allowedRoutes = String(u.allowed_routes || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
       if (allowedClients.length === 0 && allowedRoutes.length === 0) return;
@@ -5079,12 +5094,13 @@
       const role = $('#sys-user-role')?.value || 'cliente';
       const allowed_clients = ($('#sys-user-clients')?.value || '').trim().toUpperCase();
       const allowed_routes = ($('#sys-user-routes')?.value || '').trim();
+      const allowed_features = Array.from(document.querySelectorAll('.sys-user-feat:checked')).map((el) => el.value).join(',');
       if (!username) return;
       try {
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_user', username, password, role, allowed_clients, allowed_routes })
+          body: JSON.stringify({ action: 'save_user', username, password, role, allowed_clients, allowed_routes, allowed_features })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
