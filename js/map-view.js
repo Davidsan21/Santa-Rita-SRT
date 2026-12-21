@@ -291,8 +291,23 @@ window.SRT_MAP = (function () {
       });
     }
 
+    let restrictedClients = null;
+    try {
+      const rawAuth = sessionStorage.getItem('srt_auth_session') || localStorage.getItem('srt_auth_session');
+      if (rawAuth) {
+        const uAuth = JSON.parse(rawAuth)?.user;
+        if (uAuth && uAuth.role !== 'admin') {
+          const ac = String(uAuth.allowed_clients || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+          if (ac.length > 0) restrictedClients = new Set(ac);
+        }
+      }
+    } catch (_) {}
+
     if (showRoutes) {
       window.SRT_SIM.ROUTES.forEach((r) => {
+        if (restrictedClients && !restrictedClients.has(String(r.cliente || r.code || '').toUpperCase())) {
+          return;
+        }
         if (selectedClients.size > 0 && !selectedClients.has(r.cliente)) {
           return;
         }
@@ -309,7 +324,7 @@ window.SRT_MAP = (function () {
       });
     }
 
-    if (showStops && Array.isArray(window.SRT_SIM.STOPS)) {
+    if (showStops && !restrictedClients && Array.isArray(window.SRT_SIM.STOPS)) {
       window.SRT_SIM.STOPS.forEach((s) => {
         const isTerminal = s.type === 'terminal';
         const isGaragem = s.type === 'garagem';
