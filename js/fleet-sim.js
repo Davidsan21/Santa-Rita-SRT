@@ -807,7 +807,21 @@ window.SRT_SIM = (function () {
     getTodayIso,
     getYesterdayIso,
     getVehicleHistoryByDate,
-    getVehicles: () => vehicles,
+    getVehicles: () => {
+      try {
+        const raw = sessionStorage.getItem('srt_auth_session') || localStorage.getItem('srt_auth_session');
+        if (raw) {
+          const u = JSON.parse(raw)?.user;
+          if (u && u.role !== 'admin') {
+            const ac = String(u.allowed_clients || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+            if (ac.length > 0) {
+              return vehicles.filter((v) => ac.includes(String(v.cliente || '').toUpperCase()));
+            }
+          }
+        }
+      } catch (_) {}
+      return vehicles;
+    },
     getTrafficSegments: () => trafficSegments,
     clearTrafficSegments,
     lookupStreetName,
